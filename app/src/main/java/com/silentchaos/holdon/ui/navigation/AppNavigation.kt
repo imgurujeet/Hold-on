@@ -32,7 +32,10 @@ fun AppNavigation() {
                 Home -> NavEntry(key) {
                     HomeScreen(
                         onInfoClick = { backStack.add(Info) },
-                        onSettingClick = { backStack.add(Setting) }
+                        onSettingClick = { backStack.add(Setting) },
+                        onScheduleClick = { backStack.add(Schedule) },
+                        onAutoProtectionClick = { backStack.add(AutoProtection) },
+                        onSmartSafetyClick = { backStack.add(SmartSafety) }
                     )
                 }
 

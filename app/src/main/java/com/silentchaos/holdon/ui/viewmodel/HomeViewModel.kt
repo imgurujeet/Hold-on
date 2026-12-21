@@ -13,7 +13,10 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.silentchaos.holdon.auto.AutoRepository
 import com.silentchaos.holdon.data.preferences.AppPreferencesImpl
+import com.silentchaos.holdon.safety.SafetyRepository
+import com.silentchaos.holdon.schedule.ScheduleRepository
 import com.silentchaos.holdon.engine.SecurityEngine
 import com.silentchaos.holdon.engine.SecurityState
 import com.silentchaos.holdon.ui.ProtectionModeUI
@@ -36,13 +39,23 @@ data class HomeUiState(
     val buttonText: String = "Activate",
     val pickPocketMode: String = "normal",
     val motionThreshold: Float = 5f,
-    val verificationDelay: Long = 2000L
+    val verificationDelay: Long = 2000L,
+    /** Whether each add-on is set up to arm protection without being asked. */
+    val scheduleOn: Boolean = false,
+    val autoOn: Boolean = false,
+    val safetyOn: Boolean = false
 )
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val app = application
     private val preferences = AppPreferencesImpl(app)
+
+    // Read-only here: the home screen shows whether each add-on is on and
+    // links to it. Turning them on stays in Settings, where they are explained.
+    private val scheduleRepository = ScheduleRepository(app)
+    private val autoRepository = AutoRepository(app)
+    private val safetyRepository = SafetyRepository(app)
 
     private val audioManager =
         app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -139,6 +152,26 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
 
 
+
+        viewModelScope.launch {
+            scheduleRepository.settings.collect { settings ->
+                _uiState.value = _uiState.value.copy(
+                    scheduleOn = settings.enabled && settings.schedules.any { it.enabled }
+                )
+            }
+        }
+
+        viewModelScope.launch {
+            autoRepository.settings.collect { settings ->
+                _uiState.value = _uiState.value.copy(autoOn = settings.enabled)
+            }
+        }
+
+        viewModelScope.launch {
+            safetyRepository.settings.collect { settings ->
+                _uiState.value = _uiState.value.copy(safetyOn = settings.masterEnabled)
+            }
+        }
 
         viewModelScope.launch {
             SecurityEngine.mode.collect { mode ->

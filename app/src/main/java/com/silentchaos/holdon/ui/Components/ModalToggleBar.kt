@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,13 +65,6 @@ fun ModeToggleBar(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
 
-        Text(
-            text = "MODES",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.padding(bottom = 10.dp)
-        )
-
         AnimatedVisibility(
             visible = showInfo,
             enter = fadeIn(),
@@ -99,7 +93,7 @@ fun ModeToggleBar(
         Box(
             modifier = Modifier
                 .height(56.dp)
-                .fillMaxWidth(0.75f)
+                .fillMaxWidth()
                 .background(
                     color = containerColor,
                     shape = RoundedCornerShape(28.dp)
@@ -183,20 +177,31 @@ private fun SegmentedItem(
             //.padding(vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            color = contentColor
-        )
-        if (showBeta) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             Text(
-                text = "Beta",
-                fontSize = 8.sp,
-                color = contentColor.copy(alpha = 0.5f),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 5.dp, end = 10.dp)
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor
             )
+            if (showBeta) {
+                Box(
+                    modifier = Modifier
+                        .background(
+                            color = contentColor.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(6.dp)
+                        )
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = "Beta",
+                        fontSize = 9.sp,
+                        color = contentColor.copy(alpha = 0.75f)
+                    )
+                }
+            }
         }
     }
 }
