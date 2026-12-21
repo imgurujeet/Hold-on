@@ -18,6 +18,7 @@ class ProtectionHealthTest {
         locationServicesOn = true,
         notifications = true,
         batteryUnrestricted = true,
+        exactAlarmsAllowed = true,
         trustedContactCount = 2,
         hasMessagingPath = true,
         monitoringRunning = true,
@@ -115,6 +116,21 @@ class ProtectionHealthTest {
             statusOf(ProtectionHealth.evaluate(healthy().copy(trustedContactCount = 0)),
                 HealthArea.TRUSTED_CONTACTS)
         )
+    }
+
+    @Test
+    fun losingExactAlarmsLimitsButDoesNotBlock() {
+        val report = ProtectionHealth.evaluate(healthy().copy(exactAlarmsAllowed = false))
+        assertEquals(HealthStatus.LIMITED, report.overall)
+        assertEquals(HealthStatus.LIMITED, statusOf(report, HealthArea.ALARMS))
+        assertTrue(report.blocking.isEmpty())
+    }
+
+    @Test
+    fun theMasterSwitchIsNeverShownAsSomethingToFix() {
+        // Its own card already says "off" — repeating it as a warning is noise.
+        val report = ProtectionHealth.evaluate(healthy().copy(masterEnabled = false))
+        assertTrue(report.blocking.none { it.area == HealthArea.MASTER_SWITCH })
     }
 
     @Test

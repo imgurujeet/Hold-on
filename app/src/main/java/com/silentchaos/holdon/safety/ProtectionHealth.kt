@@ -14,6 +14,8 @@ data class HealthInput(
     val locationServicesOn: Boolean = false,
     val notifications: Boolean = false,
     val batteryUnrestricted: Boolean = false,
+    /** Whether Android lets HoldOn schedule exact alarms. */
+    val exactAlarmsAllowed: Boolean = false,
     val trustedContactCount: Int = 0,
     /** The phone can send an SMS at all (has telephony hardware). */
     val hasMessagingPath: Boolean = false,
@@ -45,6 +47,7 @@ object ProtectionHealth {
             add(locationServices(input))
             add(notifications(input))
             add(battery(input))
+            add(alarms(input))
             add(trustedContacts(input))
             add(messaging(input))
             add(monitoring(input))
@@ -143,6 +146,18 @@ object ProtectionHealth {
             "Battery optimisation is on. Android may delay checks, and some phones " +
                     "(Xiaomi, Oppo, Vivo, Samsung) stop background work entirely",
             "Allow unrestricted battery use"
+        )
+    }
+
+    private fun alarms(i: HealthInput) = when {
+        i.exactAlarmsAllowed -> HealthItem(
+            HealthArea.ALARMS, HealthStatus.READY, "Check-in timers run on time"
+        )
+        else -> HealthItem(
+            HealthArea.ALARMS, HealthStatus.LIMITED,
+            "HoldOn can't set exact alarms, so a check-in deadline — and the alert that " +
+                    "follows it — may be several minutes late",
+            "Allow alarms & reminders"
         )
     }
 

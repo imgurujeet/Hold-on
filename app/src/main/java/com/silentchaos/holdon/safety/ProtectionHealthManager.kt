@@ -9,6 +9,7 @@ import android.os.PowerManager
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
+import com.silentchaos.holdon.schedule.ScheduleManager
 
 /**
  * Reads the device's real state for [ProtectionHealth].
@@ -36,6 +37,7 @@ object ProtectionHealthManager {
             locationServicesOn = locationServicesOn(app),
             notifications = notificationsAllowed(app),
             batteryUnrestricted = batteryUnrestricted(app),
+            exactAlarmsAllowed = ScheduleManager.canScheduleExactAlarms(app),
             trustedContactCount = trustedContactCount,
             hasMessagingPath = hasTelephony(app),
             monitoringRunning = SafetyMonitorService.isRunning.value,

@@ -253,7 +253,7 @@ fun SmartSafetyScreen(
             }
 
             // ---------- Things to fix first ----------
-            if (health.blocking.isNotEmpty()) {
+            if (state.settings.masterEnabled && health.blocking.isNotEmpty()) {
                 SectionTitle("Needs your attention")
                 health.blocking.forEach { item ->
                     com.silentchaos.holdon.ui.Components.WarningCard(

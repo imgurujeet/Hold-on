@@ -71,6 +71,7 @@ enum class HealthArea(val title: String, val critical: Boolean) {
     LOCATION_SERVICES("Device location", critical = true),
     NOTIFICATIONS("Notifications", critical = true),
     BATTERY("Battery optimisation", critical = false),
+    ALARMS("Alarms & reminders", critical = false),
     TRUSTED_CONTACTS("Trusted contacts", critical = true),
     MESSAGING("Emergency messaging", critical = true),
     MONITORING("Monitoring service", critical = true),
@@ -90,8 +91,15 @@ data class HealthReport(
     val overall: HealthStatus,
     val items: List<HealthItem>
 ) {
-    /** Critical problems only: the ones that keep [overall] away from READY. */
-    val blocking: List<HealthItem> get() = items.filter { it.area.critical && it.status.isBlocking }
+    /**
+     * Critical problems worth putting in front of the user. The master switch is
+     * excluded: when Smart Safety is simply off, its own card already says so,
+     * and repeating it as a red warning is noise rather than information.
+     */
+    val blocking: List<HealthItem>
+        get() = items.filter {
+            it.area.critical && it.status.isBlocking && it.area != HealthArea.MASTER_SWITCH
+        }
 
     val summary: String
         get() = when (overall) {
