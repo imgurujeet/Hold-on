@@ -3,6 +3,7 @@ package com.silentchaos.holdon.ui
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -122,6 +124,10 @@ fun NightGuardianScreen(
                             "happens — nobody is told you were asked. Ignore it for " +
                             "${settings.checkInTimeoutMinutes} minutes and your trusted " +
                             "contacts get a message with where you are.\n\n" +
+                            "It won't badger you. Every time you answer, the next question " +
+                            "waits twice as long — half an hour, then an hour, then two — and " +
+                            "\"Not tonight\" stops them until morning. On the Wi-Fi of a safe " +
+                            "place it never asks at all.\n\n" +
                             "Nothing runs in between. HoldOn wakes up, looks once, and goes " +
                             "back to sleep.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -195,7 +201,11 @@ fun NightGuardianScreen(
             }
 
             state.places.forEach { place ->
-                SafePlaceRow(place = place, onRemove = { viewModel.removePlace(place.id) })
+                SafePlaceRow(
+                    place = place,
+                    onAddWifi = { viewModel.attachWifi(place) },
+                    onRemove = { viewModel.removePlace(place.id) }
+                )
             }
 
             if (state.canAddPlace) {
@@ -259,9 +269,10 @@ fun NightGuardianScreen(
 
     if (showAddPlace) {
         AddSafePlaceDialog(
+            currentWifi = viewModel.currentWifi(),
             onDismiss = { showAddPlace = false },
-            onSave = { label, radius ->
-                viewModel.addPlaceHere(label, radius)
+            onSave = { label, radius, includeWifi ->
+                viewModel.addPlaceHere(label, radius, includeWifi)
                 showAddPlace = false
             }
         )
@@ -280,7 +291,11 @@ fun NightGuardianScreen(
 }
 
 @Composable
-private fun SafePlaceRow(place: SafePlace, onRemove: () -> Unit) {
+private fun SafePlaceRow(
+    place: SafePlace,
+    onAddWifi: () -> Unit,
+    onRemove: () -> Unit
+) {
     SettingsCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -289,10 +304,18 @@ private fun SafePlaceRow(place: SafePlace, onRemove: () -> Unit) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(place.label, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Anywhere within ${place.radiusMeters} m counts as here",
+                    when {
+                        place.wifiSsid.isNotBlank() && place.radiusMeters > 0 ->
+                            "On ${place.wifiSsid}, or within ${place.radiusMeters} m"
+                        place.wifiSsid.isNotBlank() -> "Recognised by Wi-Fi: ${place.wifiSsid}"
+                        else -> "Anywhere within ${place.radiusMeters} m counts as here"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            if (place.wifiSsid.isBlank()) {
+                TextButton(onClick = onAddWifi) { Text("Add Wi-Fi") }
             }
             IconButton(onClick = onRemove) {
                 Icon(Icons.Default.Close, contentDescription = "Remove ${place.label}")
@@ -303,11 +326,13 @@ private fun SafePlaceRow(place: SafePlace, onRemove: () -> Unit) {
 
 @Composable
 private fun AddSafePlaceDialog(
+    currentWifi: String,
     onDismiss: () -> Unit,
-    onSave: (String, Int) -> Unit
+    onSave: (String, Int, Boolean) -> Unit
 ) {
     var label by remember { mutableStateOf("") }
     var radius by remember { mutableIntStateOf(SafePlace.DEFAULT_RADIUS) }
+    var includeWifi by remember { mutableStateOf(currentWifi.isNotBlank()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -334,10 +359,32 @@ private fun AddSafePlaceDialog(
                     label = { "$it m" },
                     onSelect = { radius = it }
                 )
+
+                if (currentWifi.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { includeWifi = !includeWifi }
+                    ) {
+                        Checkbox(checked = includeWifi, onCheckedChange = { includeWifi = it })
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Also recognise $currentWifi",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                "Being on this Wi-Fi proves you're here even when the phone " +
+                                        "can't get a location indoors. It's the main reason " +
+                                        "this won't wake you at home.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(label, radius) }) { Text("Save") }
+            TextButton(onClick = { onSave(label, radius, includeWifi) }) { Text("Save") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }

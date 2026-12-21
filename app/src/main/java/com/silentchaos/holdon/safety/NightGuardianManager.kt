@@ -51,12 +51,25 @@ object NightGuardianManager {
         }
 
         val places = repository.currentSafePlaces()
-        val inside = whereAmI(app, places)
+
+        // Cheapest certain signal first: being on the home Wi-Fi settles it
+        // without waking the GPS, and settles it correctly indoors, where a
+        // location fix is least trustworthy.
+        val onSafeNetwork = SafetyWifi.onSafeNetwork(app, places)
+        val inside = if (onSafeNetwork) true else whereAmI(app, places)
+
         val input = inputFor(app, settings, inside).copy(
             safePlaceCount = places.size,
             checkInOpen = repository.currentSession()?.isOpen == true,
-            lastCheckInAt = repository.currentGuardianLastAsk()
+            lastCheckInAt = repository.currentGuardianLastAsk(),
+            onSafeNetwork = onSafeNetwork,
+            mutedUntil = repository.currentGuardianMutedUntil(),
+            answeredStreak = repository.currentGuardianStreak()
         )
+
+        // Home again: the quiet bought by earlier answers is spent, so tomorrow
+        // night starts from the plain interval.
+        if (onSafeNetwork || inside == true) repository.resetGuardianStreak()
 
         when (val decision = NightGuardian.decide(input)) {
 
@@ -89,8 +102,28 @@ object NightGuardianManager {
      */
     private suspend fun whereAmI(context: Context, places: List<SafePlace>): Boolean? {
         if (places.isEmpty()) return null
-        val fix = SafetyLocation.lastKnown(context) ?: return null
+        // A current fix, not the last known one: a four-hour-old reading taken
+        // at home would say you are still at home from across the city.
+        val fix = SafetyLocation.currentFix(context) ?: return null
         return NightGuardian.insideAny(places, fix.latitude, fix.longitude)
+    }
+
+    /**
+     * "Not tonight": quiet until the window closes, and no longer. Silence that
+     * outlives the night it was asked for is a safety feature that quietly
+     * stopped being one.
+     */
+    suspend fun muteForTonight(context: Context) {
+        val app = context.applicationContext
+        val repository = SafetyRepository(app)
+        val settings = repository.current()
+        val now = System.currentTimeMillis()
+        val calendar = Calendar.getInstance()
+        val minuteOfDay = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
+
+        repository.muteGuardianUntil(
+            NightGuardian.mutedUntilWindowEnd(now, minuteOfDay, settings.guardianEndMinutes)
+        )
     }
 
     private fun inputFor(

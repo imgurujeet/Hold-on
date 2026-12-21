@@ -20,6 +20,7 @@ class CheckInReceiver : BroadcastReceiver() {
         const val ACTION_SAFE = "com.silentchaos.holdon.action.CHECK_IN_SAFE"
         const val ACTION_NEED_HELP = "com.silentchaos.holdon.action.CHECK_IN_HELP"
         const val ACTION_CANCEL = "com.silentchaos.holdon.action.CHECK_IN_CANCEL"
+        const val ACTION_NOT_TONIGHT = "com.silentchaos.holdon.action.CHECK_IN_NOT_TONIGHT"
         private const val TAG = "CheckInReceiver"
     }
 
@@ -35,6 +36,7 @@ class CheckInReceiver : BroadcastReceiver() {
                     ACTION_SAFE -> CheckInManager.markSafe(app)
                     ACTION_CANCEL -> CheckInManager.cancel(app)
                     ACTION_NEED_HELP -> CheckInManager.requestHelp(app)
+                    ACTION_NOT_TONIGHT -> CheckInManager.notTonight(app)
                     else -> Log.d(TAG, "Ignoring $action")
                 }
             } catch (e: Exception) {

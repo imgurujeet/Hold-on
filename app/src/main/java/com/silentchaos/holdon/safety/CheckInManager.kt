@@ -106,11 +106,33 @@ object CheckInManager {
         SmartSafetyController.sync(app)
 
         if (closed?.answeredAt == now) {
+            // Each answered night question buys more quiet before the next one,
+            // so a long evening out does not turn into an interrogation.
+            if (closed.checkInReason == CheckInReason.LEFT_SAFE_AREA) {
+                repo.bumpGuardianStreak()
+            }
             log(
                 app, EscalationLevel.AWARENESS, closed.checkInReason,
                 "You answered: you're safe"
             )
         }
+    }
+
+    /**
+     * "Not tonight" — safe, and stop asking until the window closes.
+     *
+     * The honest alternative to being ignored. Someone out late who is fine
+     * will otherwise swipe the third question away without reading it, which
+     * looks exactly like someone in trouble; this lets them say so instead.
+     */
+    suspend fun notTonight(context: Context) {
+        val app = context.applicationContext
+        markSafe(app)
+        NightGuardianManager.muteForTonight(app)
+        log(
+            app, EscalationLevel.AWARENESS, CheckInReason.LEFT_SAFE_AREA,
+            "You answered: you're safe, and asked for quiet until morning"
+        )
     }
 
     /** "Cancel alert" — the same as [markSafe] but says so in the history. */

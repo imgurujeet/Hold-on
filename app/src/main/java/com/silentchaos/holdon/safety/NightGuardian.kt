@@ -21,7 +21,16 @@ data class SafePlace(
     val label: String,
     val latitude: Double,
     val longitude: Double,
-    val radiusMeters: Int = DEFAULT_RADIUS
+    val radiusMeters: Int = DEFAULT_RADIUS,
+    /**
+     * The Wi-Fi network at this place, if one was saved with it.
+     *
+     * Worth more than the coordinates indoors, where GPS is often stale or
+     * missing: being on your home Wi-Fi is proof you are home, costs no battery
+     * at all to check, and is the single biggest thing stopping this feature
+     * from waking you at 2am in your own bed.
+     */
+    val wifiSsid: String = ""
 ) {
     companion object {
         const val DEFAULT_RADIUS = 150
@@ -58,6 +67,16 @@ object NightGuardian {
     const val DEFAULT_END = 6 * 60         // 06:00
     const val DEFAULT_INTERVAL = 30
 
+    /**
+     * How many times the gap may double after you answer.
+     *
+     * Someone out all evening answers the first question honestly, the second
+     * with irritation, and turns the feature off before the third. So each
+     * answer buys more quiet: 30 minutes, then an hour, then two. The clock
+     * resets the moment you reach somewhere safe.
+     */
+    const val MAX_BACKOFF_STEPS = 2
+
     data class Input(
         val enabled: Boolean,
         /** Local time of day, in minutes since midnight. */
@@ -70,7 +89,13 @@ object NightGuardian {
         val checkInOpen: Boolean = false,
         val lastCheckInAt: Long = 0L,
         val now: Long = 0L,
-        val checkEveryMinutes: Int = DEFAULT_INTERVAL
+        val checkEveryMinutes: Int = DEFAULT_INTERVAL,
+        /** Connected to the Wi-Fi of a saved safe place. */
+        val onSafeNetwork: Boolean = false,
+        /** Set by "Not tonight": silence until this moment. */
+        val mutedUntil: Long = 0L,
+        /** How many of its questions you have answered since last being somewhere safe. */
+        val answeredStreak: Int = 0
     )
 
     sealed interface Decision {
@@ -101,16 +126,39 @@ object NightGuardian {
         !isWithinWindow(input.minuteOfDay, input.startMinutes, input.endMinutes) ->
             Decision.Wait("outside the hours you chose")
 
+        input.now < input.mutedUntil -> Decision.Wait("you said not tonight")
+
         input.checkInOpen -> Decision.Wait("a check-in is already waiting for an answer")
+
+        // Before the fix is even consulted: indoors the GPS is often stale or
+        // missing, while the Wi-Fi is certain.
+        input.onSafeNetwork -> Decision.Wait("you're on the Wi-Fi of a safe place")
 
         input.insideSafePlace == null -> Decision.Wait("no location fix to judge by")
 
         input.insideSafePlace -> Decision.Wait("you're at one of your safe places")
 
-        input.now - input.lastCheckInAt < input.checkEveryMinutes * 60_000L ->
+        input.now - input.lastCheckInAt < gapFor(input) ->
             Decision.Wait("asked recently")
 
         else -> Decision.RaiseCheckIn(CheckInReason.LEFT_SAFE_AREA)
+    }
+
+    /** The quiet owed before the next question, which grows each time you answer. */
+    fun gapFor(input: Input): Long {
+        val steps = input.answeredStreak.coerceIn(0, MAX_BACKOFF_STEPS)
+        return input.checkEveryMinutes * 60_000L * (1L shl steps)
+    }
+
+    /**
+     * How long "not tonight" lasts: to the end of the window, never longer.
+     *
+     * Silence that outlives the night it was asked for is a safety feature that
+     * quietly stopped being one.
+     */
+    fun mutedUntilWindowEnd(now: Long, minuteOfDay: Int, endMinutes: Int): Long {
+        val minutes = (endMinutes - minuteOfDay + MINUTES_IN_DAY) % MINUTES_IN_DAY
+        return now + (if (minutes == 0) MINUTES_IN_DAY else minutes) * 60_000L
     }
 
     /**

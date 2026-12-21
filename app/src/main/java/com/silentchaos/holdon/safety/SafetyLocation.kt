@@ -5,6 +5,8 @@ import android.content.Context
 import android.location.Location
 import android.util.Log
 import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -37,6 +39,49 @@ object SafetyLocation {
                     .addOnSuccessListener { continuation.resume(it) }
                     .addOnFailureListener {
                         Log.w(TAG, "No last known location", it)
+                        continuation.resume(null)
+                    }
+            }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Location permission revoked", e)
+            null
+        }
+    }
+
+    /**
+     * A fix recent enough to decide where someone is **right now**.
+     *
+     * [lastKnown] is fine for labelling an alert ("last seen at...") but
+     * dangerous for a decision: a fix taken at home four hours ago would tell
+     * Night Guardian you are still at home all the way across town. So this
+     * asks the system for a current one and gives up rather than guess.
+     *
+     * Balanced power, not high accuracy — this answers "which part of the city"
+     * and does not need the GPS chip for that.
+     */
+    @SuppressLint("MissingPermission") // checked here, and caught below
+    suspend fun currentFix(
+        context: Context,
+        maxAgeMs: Long = STALE_MS,
+        now: Long = System.currentTimeMillis()
+    ): Location? {
+        if (!SmartSafetyController.hasLocationPermission(context)) return null
+
+        val cached = lastKnown(context)
+        if (cached != null && now - cached.time <= maxAgeMs) return cached
+
+        return try {
+            val client = LocationServices.getFusedLocationProviderClient(context)
+            suspendCancellableCoroutine { continuation ->
+                val cancellation = CancellationTokenSource()
+                continuation.invokeOnCancellation { cancellation.cancel() }
+                client.getCurrentLocation(
+                    Priority.PRIORITY_BALANCED_POWER_ACCURACY,
+                    cancellation.token
+                )
+                    .addOnSuccessListener { continuation.resume(it) }
+                    .addOnFailureListener {
+                        Log.w(TAG, "No current location", it)
                         continuation.resume(null)
                     }
             }

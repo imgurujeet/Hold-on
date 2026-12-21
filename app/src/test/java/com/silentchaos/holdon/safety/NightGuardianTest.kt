@@ -107,6 +107,66 @@ class NightGuardianTest {
         )
     }
 
+    // ---- not spamming ----
+
+    @Test
+    fun homeWifiIsEnoughToKnowYouAreHomeWithoutAnyFix() {
+        // The case that would otherwise wake someone in their own bed: indoors
+        // the fix is stale or missing, so the location rules can't say you're
+        // home -- but the Wi-Fi can, and it costs nothing to read.
+        val inBed = out().copy(insideSafePlace = null, onSafeNetwork = true)
+        assertTrue(NightGuardian.decide(inBed) is NightGuardian.Decision.Wait)
+    }
+
+    @Test
+    fun safeWifiBeatsAFixThatSaysOtherwise() {
+        val drifted = out().copy(insideSafePlace = false, onSafeNetwork = true)
+        assertTrue(NightGuardian.decide(drifted) is NightGuardian.Decision.Wait)
+    }
+
+    @Test
+    fun eachAnswerBuysMoreQuiet() {
+        val now = 10_000_000L
+        // Answered nothing yet: the plain interval applies.
+        assertEquals(30 * minute, NightGuardian.gapFor(out(now = now)))
+        assertEquals(60 * minute, NightGuardian.gapFor(out(now = now).copy(answeredStreak = 1)))
+        assertEquals(120 * minute, NightGuardian.gapFor(out(now = now).copy(answeredStreak = 2)))
+        // Capped, so it can never drift into never asking again.
+        assertEquals(120 * minute, NightGuardian.gapFor(out(now = now).copy(answeredStreak = 9)))
+    }
+
+    @Test
+    fun afterOneAnswerItHoldsOffForLongerThanTheInterval() {
+        val now = 10_000_000L
+        val answeredOnce = out(now = now).copy(
+            answeredStreak = 1,
+            lastCheckInAt = now - 40 * minute   // past the 30 min interval...
+        )
+        // ...but not past the hour that the first answer bought.
+        assertTrue(NightGuardian.decide(answeredOnce) is NightGuardian.Decision.Wait)
+
+        val later = answeredOnce.copy(lastCheckInAt = now - 61 * minute)
+        assertTrue(NightGuardian.decide(later) is NightGuardian.Decision.RaiseCheckIn)
+    }
+
+    @Test
+    fun notTonightSilencesItUntilTheWindowEnds() {
+        val now = 10_000_000L
+        val muted = out(now = now).copy(mutedUntil = now + 60 * minute)
+        assertTrue(NightGuardian.decide(muted) is NightGuardian.Decision.Wait)
+
+        val expired = out(now = now).copy(mutedUntil = now - 1)
+        assertTrue(NightGuardian.decide(expired) is NightGuardian.Decision.RaiseCheckIn)
+    }
+
+    @Test
+    fun notTonightNeverOutlivesTheNightItWasAskedFor() {
+        val now = 10_000_000L
+        // 23:00, window ends 06:00 -> seven hours, not forever.
+        val until = NightGuardian.mutedUntilWindowEnd(now, 23 * 60, 6 * 60)
+        assertEquals(now + 7 * 60 * minute, until)
+    }
+
     // ---- the one case where it does act ----
 
     @Test

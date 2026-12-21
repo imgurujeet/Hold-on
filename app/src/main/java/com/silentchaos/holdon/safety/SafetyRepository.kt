@@ -59,6 +59,12 @@ class SafetyRepository(context: Context) {
 
         /** When Night Guardian last raised a check-in, so it can space them out. */
         private val GUARDIAN_LAST_ASK = longPreferencesKey("guardian_last_ask_at")
+
+        /** How many of its questions were answered since last being somewhere safe. */
+        private val GUARDIAN_STREAK = intPreferencesKey("guardian_answered_streak")
+
+        /** Set by "Not tonight". Never outlives the night it was asked for. */
+        private val GUARDIAN_MUTED_UNTIL = longPreferencesKey("guardian_muted_until")
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -128,6 +134,28 @@ class SafetyRepository(context: Context) {
 
     suspend fun markGuardianAsked(at: Long = System.currentTimeMillis()) {
         store.edit { it[GUARDIAN_LAST_ASK] = at }
+    }
+
+    val guardianStreak: Flow<Int> = store.data.map { it[GUARDIAN_STREAK] ?: 0 }
+
+    suspend fun currentGuardianStreak(): Int = guardianStreak.first()
+
+    /** One more answered question, so the next one waits longer. */
+    suspend fun bumpGuardianStreak() {
+        store.edit { it[GUARDIAN_STREAK] = (it[GUARDIAN_STREAK] ?: 0) + 1 }
+    }
+
+    /** Called on reaching somewhere safe: the quiet owed goes back to normal. */
+    suspend fun resetGuardianStreak() {
+        store.edit { if ((it[GUARDIAN_STREAK] ?: 0) != 0) it[GUARDIAN_STREAK] = 0 }
+    }
+
+    val guardianMutedUntil: Flow<Long> = store.data.map { it[GUARDIAN_MUTED_UNTIL] ?: 0L }
+
+    suspend fun currentGuardianMutedUntil(): Long = guardianMutedUntil.first()
+
+    suspend fun muteGuardianUntil(at: Long) {
+        store.edit { it[GUARDIAN_MUTED_UNTIL] = at }
     }
 
     val lastActivityAt: Flow<Long> = store.data.map { it[LAST_ACTIVITY] ?: 0L }

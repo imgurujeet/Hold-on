@@ -31,6 +31,7 @@ object CheckInNotifier {
 
     private const val REQUEST_SAFE = 4711
     private const val REQUEST_HELP = 4712
+    private const val REQUEST_NOT_TONIGHT = 4713
     private const val REQUEST_OPEN = 4713
     private const val REQUEST_SEND = 4714
 
@@ -74,6 +75,15 @@ object CheckInNotifier {
                 0, "I need help",
                 broadcast(context, CheckInReceiver.ACTION_NEED_HELP, REQUEST_HELP)
             )
+
+        // Only Night Guardian asks unprompted, so only its questions can be
+        // told to stop. A test or a journey check-in has nothing to silence.
+        if (session.checkInReason == CheckInReason.LEFT_SAFE_AREA && !isTest) {
+            builder.addAction(
+                0, "Not tonight",
+                broadcast(context, CheckInReceiver.ACTION_NOT_TONIGHT, REQUEST_NOT_TONIGHT)
+            )
+        }
 
         post(context, CHECK_IN_ID, builder)
     }
