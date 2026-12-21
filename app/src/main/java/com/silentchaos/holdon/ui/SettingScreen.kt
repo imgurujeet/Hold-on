@@ -18,9 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -36,6 +39,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.silentchaos.holdon.R
+import com.silentchaos.holdon.audio.AlarmVolume
+import com.silentchaos.holdon.ui.Components.AlarmVolumeSheet
 import com.silentchaos.holdon.ui.Components.CustomAlarmSoundDropdown
 import com.silentchaos.holdon.ui.Components.SocialCard
 import com.silentchaos.holdon.ui.Components.TopBarSettingScreen
@@ -54,6 +59,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -96,6 +102,7 @@ private fun SettingsNavCard(
 }
 
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingScreen(
     onBackClick :() -> Unit,
@@ -135,6 +142,10 @@ fun SettingScreen(
         else -> "Off · personal safety for journeys and nights out"
     }
     var showFeedbackDialog by remember { mutableStateOf(false) }
+    var showVolumeSheet by remember { mutableStateOf(false) }
+    // Read once and keep in step with the slider: the home screen only warns
+    // when the alarm is too quiet, so this is where it is actually changed.
+    var alarmVolume by remember { mutableIntStateOf(AlarmVolume.percent(context)) }
 
 
 
@@ -168,6 +179,17 @@ fun SettingScreen(
                        viewModel.selectSound(soundId)
                    }
                )
+               Spacer(modifier = Modifier.height(8.dp))
+               SettingsNavCard(
+                   title = "Alarm volume",
+                   subtitle = if (AlarmVolume.isTooQuiet(alarmVolume))
+                       "$alarmVolume% — too quiet to turn heads"
+                   else
+                       "$alarmVolume%",
+                   icon = Icons.Default.VolumeUp,
+                   onClick = { showVolumeSheet = true }
+               )
+
                Spacer(modifier = Modifier.height(16.dp))
                Text(
                    text = "Protection",
@@ -338,7 +360,19 @@ fun SettingScreen(
                    )
                }
 
-               if (showFeedbackDialog) {
+               if (showVolumeSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showVolumeSheet = false },
+            sheetState = rememberModalBottomSheetState()
+        ) {
+            AlarmVolumeSheet(
+                volumePercent = alarmVolume,
+                onVolumeChange = { alarmVolume = AlarmVolume.setPercent(context, it) }
+            )
+        }
+    }
+
+    if (showFeedbackDialog) {
                    FeedbackDialog(
                        onDismiss = { showFeedbackDialog = false },
                    )

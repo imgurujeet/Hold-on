@@ -13,6 +13,7 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.silentchaos.holdon.audio.AlarmVolume
 import com.silentchaos.holdon.auto.AutoRepository
 import com.silentchaos.holdon.data.preferences.AppPreferencesImpl
 import com.silentchaos.holdon.safety.HealthStatus
@@ -50,6 +51,7 @@ data class HomeUiState(
     /** Smart Safety, summarised for the home tab. */
     val safetyOn: Boolean = false,
     val safetyMonitoring: Boolean = false,
+    val safetyCheckInOpen: Boolean = false,
     val safetyContacts: Int = 0,
     val safetyTimeoutMinutes: Int = 5,
     val safetyBlocking: Int = 0,
@@ -199,6 +201,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch {
+            safetyRepository.session.collect { session ->
+                _uiState.value = _uiState.value.copy(
+                    safetyCheckInOpen = session?.isOpen == true
+                )
+            }
+        }
+
+        viewModelScope.launch {
             SecurityEngine.mode.collect { mode ->
                 _uiState.value = _uiState.value.copy(
                     selectedMode = mode
@@ -256,31 +266,18 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun updateVolumeOnly() {
-        val current = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
-        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-
-        val percent = ((current.toFloat() / max) * 100).toInt()
-
+        val percent = AlarmVolume.percent(app)
         _uiState.value = _uiState.value.copy(
-            isVolumeLow = percent < 50,
+            isVolumeLow = AlarmVolume.isTooQuiet(percent),
             volumePercent = percent
         )
     }
 
     fun setAlarmVolumeFromPercent(percent: Float) {
-        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-
-        val newVolume = ((percent / 100f) * max).toInt()
-
-        audioManager.setStreamVolume(
-            AudioManager.STREAM_ALARM,
-            newVolume,
-            0
-        )
-
+        val applied = AlarmVolume.setPercent(app, percent)
         _uiState.value = _uiState.value.copy(
-            volumePercent = percent.toInt(),
-            isVolumeLow = percent < 50
+            volumePercent = applied,
+            isVolumeLow = AlarmVolume.isTooQuiet(applied)
         )
     }
 

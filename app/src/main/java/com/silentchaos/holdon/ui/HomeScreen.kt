@@ -1,5 +1,6 @@
 package com.silentchaos.holdon.ui
 
+import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
@@ -18,27 +19,26 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.silentchaos.holdon.R
 import com.silentchaos.holdon.biometric.Authenticator
 import com.silentchaos.holdon.engine.SecurityEngineService
-import com.silentchaos.holdon.safety.SafetyRepository
-import com.silentchaos.holdon.ui.Components.AlarmVolumeRow
 import com.silentchaos.holdon.ui.Components.AlarmVolumeSheet
-import com.silentchaos.holdon.ui.Components.AutoArmShortcuts
-import com.silentchaos.holdon.ui.Components.BetaNote
-import com.silentchaos.holdon.ui.Components.GuardHero
-import com.silentchaos.holdon.ui.Components.GuardShape
-import com.silentchaos.holdon.ui.Components.ModeToggleBar
-import com.silentchaos.holdon.ui.Components.PickPocketModeSelector
+import com.silentchaos.holdon.ui.Components.FeatureChips
 import com.silentchaos.holdon.ui.Components.PickPocketModeSheet
-import com.silentchaos.holdon.ui.Components.SafetySummary
 import com.silentchaos.holdon.ui.Components.TopBar
+import com.silentchaos.holdon.ui.viewmodel.HomeUiState
 import com.silentchaos.holdon.ui.viewmodel.HomeViewModel
 
 enum class ProtectionModeUI {
     CHARGER,
     PICKPOCKET
 }
+
+/** What the button at the bottom of the home screen does for the open feature. */
+private data class HomeAction(
+    val label: String,
+    val enabled: Boolean,
+    val onClick: () -> Unit
+)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -61,32 +61,64 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsState()
 
     val authenticator = remember { Authenticator() }
-    var showSheet by remember { mutableStateOf(false) }
+    var showSensitivitySheet by remember { mutableStateOf(false) }
     var showVolumeSheet by remember { mutableStateOf(false) }
 
     var tab by rememberSaveable { mutableStateOf(HomeTab.of(uiState.selectedMode)) }
 
-    // The engine's mode can change without the user: a schedule or the crowd
-    // reader can arm pocket mode on its own. Follow it, unless the user is
-    // reading the Smart Safety tab, which is not an alarm mode at all.
-    LaunchedEffect(uiState.selectedMode) {
-        if (tab != HomeTab.SAFETY) tab = HomeTab.of(uiState.selectedMode)
+    // SecurityEngine keeps its mode in memory only, so a restarted process
+    // comes back on the charger alarm whatever the person last chose. The tab
+    // survives in saved state, so on arrival it is the authority and tells the
+    // engine, rather than the other way round.
+    var followedMode by remember { mutableStateOf(uiState.selectedMode) }
+    LaunchedEffect(Unit) {
+        tab.engineMode?.let {
+            viewModel.setMode(it)
+            followedMode = it
+        }
     }
 
-    // Permissions and the monitor can change while the app is away, so the tab
-    // asks for a fresh reading each time it is opened — once, not every second.
+    // After that the traffic runs the other way: the engine's mode can change
+    // without the person touching anything -- a schedule or the crowd reader
+    // can arm pocket mode on its own -- so the screen follows real changes.
+    // Features that are not alarm modes are left where they are.
+    LaunchedEffect(uiState.selectedMode) {
+        if (uiState.selectedMode != followedMode) {
+            followedMode = uiState.selectedMode
+            if (tab.engineMode != null) tab = HomeTab.of(uiState.selectedMode)
+        }
+    }
+
+    // Permissions and the monitor can change while the app is away, so Smart
+    // Safety asks for a fresh reading each time it is opened -- once, not every
+    // second like its own screen does to drive the check-in countdown.
     LaunchedEffect(tab) {
         if (tab == HomeTab.SAFETY) viewModel.refreshSafetyHealth()
     }
 
-    // While the alarm is armed its job cannot change, so the other alarm tab is
-    // locked. Smart Safety is never locked — looking at it disarms nothing.
+    // While the alarm is armed its job cannot change, so the other alarm
+    // feature is locked. Features that are not alarm modes are never locked:
+    // opening one disarms nothing.
     val lockedTabs = remember(uiState.isMonitoring, uiState.selectedMode) {
         if (!uiState.isMonitoring) emptySet()
         else HomeTab.entries
             .filter { it.engineMode != null && it.engineMode != uiState.selectedMode }
             .toSet()
     }
+
+    val liveTabs = remember(uiState.isMonitoring, uiState.selectedMode, uiState.safetyMonitoring) {
+        buildSet {
+            if (uiState.isMonitoring) add(HomeTab.of(uiState.selectedMode))
+            if (uiState.safetyMonitoring) add(HomeTab.SAFETY)
+        }
+    }
+
+    val action = actionFor(
+        tab = tab,
+        state = uiState,
+        onArmToggle = { toggleProtection(uiState, context, activity, authenticator) },
+        onOpenSafety = onSmartSafetyClick
+    )
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -114,42 +146,21 @@ fun HomeScreen(
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
-                if (tab == HomeTab.SAFETY) {
-                    Button(
-                        onClick = onSmartSafetyClick,
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(58.dp)
-                    ) {
-                        Text(
-                            text = if (uiState.safetyOn)
-                                "Open Smart Safety"
-                            else
-                                "Set up Smart Safety",
-                            modifier = Modifier.fillMaxWidth(),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                } else {
-                    Button(
-                        onClick = { toggleProtection(uiState, context, activity, authenticator) },
-                        enabled = uiState.buttonEnabled,
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(58.dp)
-                    ) {
-                        Text(
-                            text = uiState.buttonText,
-                            modifier = Modifier.fillMaxWidth(),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                Button(
+                    onClick = action.onClick,
+                    enabled = action.enabled,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(58.dp)
+                ) {
+                    Text(
+                        text = action.label,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
@@ -158,121 +169,58 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
 
-            ModeToggleBar(
-                selectedTab = tab,
-                onTabSelected = { picked ->
+            FeatureChips(
+                selected = tab,
+                onSelect = { picked ->
                     tab = picked
                     picked.engineMode?.let { viewModel.setMode(it) }
                 },
-                lockedTabs = lockedTabs
+                lockedTabs = lockedTabs,
+                liveTabs = liveTabs
             )
 
-            Spacer(Modifier.height(32.dp))
+            // The chips stay put; the panel takes the rest of the screen and
+            // sits in the middle of it. Panels differ in height -- pocket mode
+            // carries sensitivity and its auto-arm tiles, the charger alarm
+            // carries almost nothing once the volume is right -- and centring
+            // keeps the short ones from leaving a hole above the button.
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
 
-            when (tab) {
+                Spacer(Modifier.height(24.dp))
 
-                HomeTab.CHARGER, HomeTab.PICKPOCKET -> {
-                    val mode = tab.engineMode ?: ProtectionModeUI.CHARGER
-                    val status = GuardCopy.describe(
-                        mode = mode,
-                        armed = uiState.isMonitoring,
-                        charging = uiState.isCharging
+                when (tab) {
+
+                    HomeTab.CHARGER, HomeTab.PICKPOCKET -> AlarmPanel(
+                        mode = tab.engineMode ?: ProtectionModeUI.CHARGER,
+                        state = uiState,
+                        onSensitivityClick = { showSensitivitySheet = true },
+                        onVolumeClick = { showVolumeSheet = true },
+                        onScheduleClick = onScheduleClick,
+                        onAutoClick = onAutoProtectionClick
                     )
 
-                    GuardHero(
-                        glyph = if (mode == ProtectionModeUI.PICKPOCKET)
-                            R.drawable.ic_pickpocket
-                        else
-                            R.drawable.ic_bolt,
-                        live = uiState.isMonitoring,
-                        headline = status.headline,
-                        support = status.support,
-                        shape = GuardShape.PHONE,
-                        fillFraction = if (uiState.isCharging)
-                            uiState.batteryPercent / 100f
-                        else 0f,
-                        caption = if (uiState.isCharging) "${uiState.batteryPercent}%" else null
-                    )
-
-                    if (tab == HomeTab.PICKPOCKET) {
-                        Spacer(Modifier.height(18.dp))
-                        PickPocketModeSelector(
-                            currentMode = uiState.pickPocketMode,
-                            onClick = { showSheet = true }
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        BetaNote("Test it before you rely on it.")
-                    }
-
-                    Spacer(Modifier.height(32.dp))
-
-                    AlarmVolumeRow(
-                        volumePercent = uiState.volumePercent,
-                        onClick = { showVolumeSheet = true }
-                    )
-
-                    if (tab == HomeTab.PICKPOCKET) {
-                        Spacer(Modifier.height(24.dp))
-                        AutoArmShortcuts(
-                            scheduleOn = uiState.scheduleOn,
-                            autoOn = uiState.autoOn,
-                            onScheduleClick = onScheduleClick,
-                            onAutoClick = onAutoProtectionClick
-                        )
-                    }
-                }
-
-                HomeTab.SAFETY -> {
-                    val status = GuardCopy.describeSafety(
-                        enabled = uiState.safetyOn,
-                        monitoring = uiState.safetyMonitoring,
-                        blockingCount = uiState.safetyBlocking,
-                        limited = uiState.safetyLimited
-                    )
-
-                    GuardHero(
-                        glyph = R.drawable.ic_safety_walk,
-                        live = uiState.safetyMonitoring,
-                        headline = status.headline,
-                        support = status.support,
-                        shape = GuardShape.RING
-                    )
-
-                    Spacer(Modifier.height(16.dp))
-
-                    BetaNote("Test it before you rely on it.")
-
-                    Spacer(Modifier.height(24.dp))
-
-                    SafetySummary(
-                        contactCount = uiState.safetyContacts,
-                        maxContacts = SafetyRepository.MAX_CONTACTS,
-                        timeoutMinutes = uiState.safetyTimeoutMinutes,
+                    HomeTab.SAFETY -> SafetyPanel(
+                        state = uiState,
+                        alarmArmed = uiState.isMonitoring,
                         onManageContacts = onSmartSafetyClick
                     )
-
-                    if (uiState.isMonitoring) {
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            text = "Your alarm is still armed in the background.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
                 }
-            }
 
-            Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(24.dp))
+            }
         }
 
         if (showVolumeSheet) {
-
             ModalBottomSheet(
                 onDismissRequest = { showVolumeSheet = false },
                 sheetState = rememberModalBottomSheetState()
@@ -284,10 +232,9 @@ fun HomeScreen(
             }
         }
 
-        if (showSheet) {
-
+        if (showSensitivitySheet) {
             ModalBottomSheet(
-                onDismissRequest = { showSheet = false },
+                onDismissRequest = { showSensitivitySheet = false },
                 sheetState = rememberModalBottomSheetState()
             ) {
                 PickPocketModeSheet(
@@ -304,13 +251,37 @@ fun HomeScreen(
 }
 
 /**
+ * The bottom button, per feature. A new feature adds one branch here and
+ * inherits the button, its placement and its styling.
+ */
+private fun actionFor(
+    tab: HomeTab,
+    state: HomeUiState,
+    onArmToggle: () -> Unit,
+    onOpenSafety: () -> Unit
+): HomeAction = when (tab) {
+
+    HomeTab.CHARGER, HomeTab.PICKPOCKET -> HomeAction(
+        label = state.buttonText,
+        enabled = state.buttonEnabled,
+        onClick = onArmToggle
+    )
+
+    HomeTab.SAFETY -> HomeAction(
+        label = if (state.safetyOn) "Open Smart Safety" else "Set up Smart Safety",
+        enabled = true,
+        onClick = onOpenSafety
+    )
+}
+
+/**
  * Arms the alarm in the selected mode, or stops it once the person has proved
  * who they are. Disarming always goes through biometrics: an alarm a thief can
  * cancel is not an alarm.
  */
 private fun toggleProtection(
-    uiState: com.silentchaos.holdon.ui.viewmodel.HomeUiState,
-    context: android.content.Context,
+    uiState: HomeUiState,
+    context: Context,
     activity: FragmentActivity?,
     authenticator: Authenticator
 ) {

@@ -29,6 +29,9 @@ object SmartSafetyController {
         /** Monitoring is off because the user turned Smart Safety off. */
         STOPPED,
 
+        /** On and ready, with nothing running: it wakes when it is needed. */
+        ARMED,
+
         /** Smart Safety is on, but Android won't let us watch without location. */
         NEEDS_LOCATION_PERMISSION,
 
@@ -52,11 +55,22 @@ object SmartSafetyController {
      */
     suspend fun sync(context: Context): Activation {
         val app = context.applicationContext
-        val settings = SafetyRepository(app).current()
+        val repository = SafetyRepository(app)
+        val settings = repository.current()
 
         if (!settings.masterEnabled) {
             send(app, SafetyMonitorService.ACTION_STOP)
             return Activation.STOPPED
+        }
+
+        // Smart Safety being on does not mean something has to be running.
+        // A foreground service held open all day costs battery and says
+        // nothing, so the monitor starts when there is actually someone to
+        // watch over -- an open check-in -- and stops the moment there isn't.
+        // Being armed is a stored setting plus an alarm, not a live process.
+        if (repository.currentSession()?.isOpen != true) {
+            send(app, SafetyMonitorService.ACTION_STOP)
+            return Activation.ARMED
         }
 
         if (!hasLocationPermission(app)) {

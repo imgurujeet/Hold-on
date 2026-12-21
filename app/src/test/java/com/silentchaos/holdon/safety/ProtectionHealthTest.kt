@@ -51,8 +51,7 @@ class ProtectionHealthTest {
             "device location off" to healthy().copy(locationServicesOn = false),
             "notifications blocked" to healthy().copy(notifications = false),
             "no trusted contacts" to healthy().copy(trustedContactCount = 0),
-            "no messaging path" to healthy().copy(hasMessagingPath = false),
-            "monitor not running" to healthy().copy(monitoringRunning = false)
+            "no messaging path" to healthy().copy(hasMessagingPath = false)
         )
         for ((reason, input) in breakers) {
             assertNotEquals(reason, HealthStatus.READY, ProtectionHealth.evaluate(input).overall)
@@ -153,6 +152,18 @@ class ProtectionHealthTest {
             healthy().copy(masterEnabled = false, monitoringRunning = false)
         )
         assertEquals(HealthStatus.NOT_CONFIGURED, statusOf(report, HealthArea.MONITORING))
+    }
+
+    @Test
+    fun anIdleMonitorIsHealthyBecauseItOnlyRunsForACheckIn() {
+        // The monitor is a foreground service that runs while a check-in is
+        // open and at no other time. Idle is the normal state, so it must not
+        // read as something to fix, and it must not hold the overall verdict
+        // below READY.
+        val report = ProtectionHealth.evaluate(healthy().copy(monitoringRunning = false))
+        assertEquals(HealthStatus.READY, statusOf(report, HealthArea.MONITORING))
+        assertEquals(HealthStatus.READY, report.overall)
+        assertTrue(report.blocking.isEmpty())
     }
 
     @Test

@@ -188,16 +188,25 @@ object ProtectionHealth {
         )
     }
 
+    /**
+     * Whether the monitor is running, which is deliberately not the same
+     * question as whether Smart Safety is working.
+     *
+     * The monitor is a foreground service, and it runs only while a check-in is
+     * open. Idle is the normal, healthy state — holding a service open all day
+     * would cost battery and prove nothing — so an idle monitor is READY, not a
+     * fault to fix.
+     */
     private fun monitoring(i: HealthInput) = when {
         !i.masterEnabled -> HealthItem(
-            HealthArea.MONITORING, HealthStatus.NOT_CONFIGURED, "Not running — Smart Safety is off"
+            HealthArea.MONITORING, HealthStatus.NOT_CONFIGURED, "Off — Smart Safety is off"
         )
-        i.monitoringRunning -> HealthItem(HealthArea.MONITORING, HealthStatus.READY, "Running")
+        i.monitoringRunning -> HealthItem(
+            HealthArea.MONITORING, HealthStatus.READY, "Watching now — a check-in is open"
+        )
         else -> HealthItem(
-            HealthArea.MONITORING, HealthStatus.PERMISSION_REQUIRED,
-            "Smart Safety is on but the monitor isn't running, usually because a permission " +
-                    "above is missing",
-            "Fix the items above"
+            HealthArea.MONITORING, HealthStatus.READY,
+            "Armed. It starts when a check-in opens, and nothing runs in between"
         )
     }
 

@@ -59,13 +59,13 @@ class GuardStatusTest {
     }
 
     @Test
-    fun smartSafetyOnlyClaimsCoverWhileItsMonitorRuns() {
+    fun smartSafetyOnlyClaimsCoverWhileACheckInIsOpen() {
         listOf(true, false).forEach { enabled ->
             listOf(0, 1, 3).forEach { blocking ->
                 listOf(true, false).forEach { limited ->
                     val idle = GuardCopy.describeSafety(enabled, false, blocking, limited)
                     assertNotEquals(
-                        "Smart Safety claims to be looking out with no monitor running",
+                        "Smart Safety claims to be looking out with no check-in open",
                         GuardCopy.LOOKING_OUT,
                         idle.headline
                     )
@@ -74,7 +74,7 @@ class GuardStatusTest {
         }
 
         val live = GuardCopy.describeSafety(
-            enabled = true, monitoring = true, blockingCount = 0, limited = false
+            enabled = true, checkInOpen = true, blockingCount = 0, limited = false
         )
         assertEquals(GuardCopy.LOOKING_OUT, live.headline)
     }
@@ -85,15 +85,27 @@ class GuardStatusTest {
         // often no trusted contact. An alert would have nowhere to go, and the
         // screen has to say so rather than look reassuring.
         val status = GuardCopy.describeSafety(
-            enabled = true, monitoring = true, blockingCount = 1, limited = false
+            enabled = true, checkInOpen = true, blockingCount = 1, limited = false
         )
         assertEquals("Can't alert anyone", status.headline)
         assertTrue(status.support.startsWith("One thing"))
 
         val several = GuardCopy.describeSafety(
-            enabled = true, monitoring = true, blockingCount = 3, limited = false
+            enabled = true, checkInOpen = true, blockingCount = 3, limited = false
         )
         assertTrue(several.support.startsWith("3 things"))
+    }
+
+    @Test
+    fun beingArmedIsNotTheSameAsRunning() {
+        // Nothing of Smart Safety runs in the background: the monitor starts
+        // when a check-in opens. The screen has to say that plainly rather
+        // than imply someone is watching a feed.
+        val armed = GuardCopy.describeSafety(
+            enabled = true, checkInOpen = false, blockingCount = 0, limited = false
+        )
+        assertEquals("Armed and waiting", armed.headline)
+        assertTrue(armed.support.contains("wakes up"))
     }
 
     @Test

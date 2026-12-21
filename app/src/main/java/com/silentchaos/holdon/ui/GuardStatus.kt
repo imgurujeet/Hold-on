@@ -25,7 +25,7 @@ object GuardCopy {
     /** The alarm's headline when it is armed, in either of its two jobs. */
     const val ON_GUARD = "On guard"
 
-    /** Smart Safety's headline when its monitor is actually running. */
+    /** Smart Safety's headline while a check-in is open and it is watching. */
     const val LOOKING_OUT = "Looking out for you"
 
     fun describe(
@@ -69,13 +69,16 @@ object GuardCopy {
      * Smart Safety's version of the same two lines.
      *
      * A separate function because Smart Safety is not an alarm mode: it runs
-     * alongside the alarm and is never disarmed by it. The honesty rule is the
-     * same — it may only say it is looking out for you while the monitor is
-     * actually running and an alert would have somewhere to go.
+     * alongside the alarm and is never disarmed by it. It is also not a thing
+     * that runs — being armed is a stored setting, and its monitor starts only
+     * when a check-in opens — so "armed and waiting" and "looking out for you"
+     * are different states and the screen says which one it is in. The honesty
+     * rule stands: it may claim to be looking out only while a check-in is
+     * really open and an alert would have somewhere to go.
      */
     fun describeSafety(
         enabled: Boolean,
-        monitoring: Boolean,
+        checkInOpen: Boolean,
         blockingCount: Int,
         limited: Boolean
     ): GuardStatus = when {
@@ -88,17 +91,17 @@ object GuardCopy {
             if (blockingCount == 1) "One thing to fix first — open Smart Safety."
             else "$blockingCount things to fix first — open Smart Safety."
         )
-        !monitoring -> GuardStatus(
-            "Starting up",
-            "Smart Safety is on, but its monitor isn't running yet."
+        checkInOpen -> GuardStatus(
+            LOOKING_OUT,
+            "Answer the check-in, or your contacts are told where you are."
         )
         limited -> GuardStatus(
-            LOOKING_OUT,
+            "Armed and waiting",
             "Working, with limits. Open Smart Safety to see what's missing."
         )
         else -> GuardStatus(
-            LOOKING_OUT,
-            "Check-ins and your trusted contacts are ready."
+            "Armed and waiting",
+            "Nothing runs in the background. It wakes up when a check-in starts."
         )
     }
 }

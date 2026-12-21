@@ -3,6 +3,7 @@ package com.silentchaos.holdon.ui.Components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ fun BetaNote(
 ) {
     Row(
         modifier = modifier
+            .fillMaxWidth()
             .background(
                 color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f),
                 shape = RoundedCornerShape(12.dp)

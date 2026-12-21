@@ -66,6 +66,12 @@ fun GuardHero(
     headline: String,
     support: String,
     shape: GuardShape = GuardShape.PHONE,
+    /**
+     * Whether the sentry light moves. Defaults to [live], but Smart Safety
+     * separates the two: armed and waiting is lit and still, and the light only
+     * walks the ring while a check-in is actually open.
+     */
+    sweeping: Boolean = live,
     fillFraction: Float = 0f,
     caption: String? = null
 ) {
@@ -138,7 +144,7 @@ fun GuardHero(
                     style = Stroke(width = stroke)
                 )
 
-                if (live) {
+                if (sweeping) {
                     measure.setPath(outlinePath, forceClosed = true)
                     val total = measure.length
                     val tail = total * 0.22f

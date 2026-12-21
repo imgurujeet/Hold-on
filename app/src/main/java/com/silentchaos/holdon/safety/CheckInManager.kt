@@ -79,6 +79,9 @@ object CheckInManager {
 
         scheduleTimeout(app, started.deadlineAt)
         CheckInNotifier.showCheckIn(app, started, settings, isTest)
+        // Now there is someone to watch over, so the monitor starts. It was not
+        // running a moment ago and will stop again as soon as this is answered.
+        SmartSafetyController.sync(app)
         repo.markActivity(now)
         log(
             app, EscalationLevel.VERIFICATION, reason,
@@ -99,6 +102,8 @@ object CheckInManager {
         }
         cancelTimeout(app)
         CheckInNotifier.cancelCheckIn(app)
+        // Answered, so nothing needs watching: the monitor stops here.
+        SmartSafetyController.sync(app)
 
         if (closed?.answeredAt == now) {
             log(
@@ -119,6 +124,7 @@ object CheckInManager {
         }
         cancelTimeout(app)
         CheckInNotifier.cancelCheckIn(app)
+        SmartSafetyController.sync(app)
         if (closed?.answeredAt == now) {
             log(app, EscalationLevel.AWARENESS, closed.checkInReason, "You cancelled the check-in")
         }
