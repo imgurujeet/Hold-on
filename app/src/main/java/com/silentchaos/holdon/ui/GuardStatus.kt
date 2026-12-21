@@ -54,4 +54,41 @@ object GuardCopy {
             )
         }
     }
+
+    /**
+     * Smart Safety's version of the same two lines.
+     *
+     * It is a separate function because Smart Safety is not an alarm mode: it
+     * runs alongside the alarm and is never disarmed by it. The honesty rule is
+     * the same — it may only say it is watching while the monitor is actually
+     * running.
+     */
+    fun describeSafety(
+        enabled: Boolean,
+        monitoring: Boolean,
+        blockingCount: Int,
+        limited: Boolean
+    ): GuardStatus = when {
+        !enabled -> GuardStatus(
+            "Not watching",
+            "Turn Smart Safety on to use check-ins and trusted contacts."
+        )
+        blockingCount > 0 -> GuardStatus(
+            "Can't alert anyone",
+            if (blockingCount == 1) "One thing to fix first — open Smart Safety."
+            else "$blockingCount things to fix first — open Smart Safety."
+        )
+        !monitoring -> GuardStatus(
+            "Starting up",
+            "Smart Safety is on, but its monitor isn't running yet."
+        )
+        limited -> GuardStatus(
+            "Watching over you",
+            "Working, with limits. Open Smart Safety to see what's missing."
+        )
+        else -> GuardStatus(
+            "Watching over you",
+            "Check-ins and your trusted contacts are ready."
+        )
+    }
 }

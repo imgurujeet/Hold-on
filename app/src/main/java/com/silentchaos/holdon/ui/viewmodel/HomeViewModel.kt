@@ -15,6 +15,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.silentchaos.holdon.auto.AutoRepository
 import com.silentchaos.holdon.data.preferences.AppPreferencesImpl
+import com.silentchaos.holdon.safety.HealthStatus
+import com.silentchaos.holdon.safety.ProtectionHealth
+import com.silentchaos.holdon.safety.ProtectionHealthManager
+import com.silentchaos.holdon.safety.SafetyMonitorService
 import com.silentchaos.holdon.safety.SafetyRepository
 import com.silentchaos.holdon.schedule.ScheduleRepository
 import com.silentchaos.holdon.engine.SecurityEngine
@@ -43,7 +47,13 @@ data class HomeUiState(
     /** Whether each add-on is set up to arm protection without being asked. */
     val scheduleOn: Boolean = false,
     val autoOn: Boolean = false,
-    val safetyOn: Boolean = false
+    /** Smart Safety, summarised for the home tab. */
+    val safetyOn: Boolean = false,
+    val safetyMonitoring: Boolean = false,
+    val safetyContacts: Int = 0,
+    val safetyTimeoutMinutes: Int = 5,
+    val safetyBlocking: Int = 0,
+    val safetyLimited: Boolean = false
 )
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
@@ -169,7 +179,22 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             safetyRepository.settings.collect { settings ->
-                _uiState.value = _uiState.value.copy(safetyOn = settings.masterEnabled)
+                _uiState.value = _uiState.value.copy(
+                    safetyOn = settings.masterEnabled,
+                    safetyTimeoutMinutes = settings.checkInTimeoutMinutes
+                )
+            }
+        }
+
+        viewModelScope.launch {
+            safetyRepository.contacts.collect { contacts ->
+                _uiState.value = _uiState.value.copy(safetyContacts = contacts.size)
+            }
+        }
+
+        viewModelScope.launch {
+            SafetyMonitorService.isRunning.collect { running ->
+                _uiState.value = _uiState.value.copy(safetyMonitoring = running)
             }
         }
 
@@ -199,6 +224,36 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     }
 
+
+    /**
+     * Takes one reading of Protection Health for the Smart Safety tab.
+     *
+     * Deliberately a snapshot rather than a subscription: the Smart Safety
+     * screen re-reads permissions every second to drive its check-in countdown,
+     * and there is nothing on this tab worth paying that for. The home screen
+     * asks once, when the tab is opened.
+     */
+    fun refreshSafetyHealth() {
+        viewModelScope.launch {
+            val settings = safetyRepository.settings.first()
+            val contacts = safetyRepository.contacts.first()
+            val lastActivity = safetyRepository.lastActivityAt.first()
+
+            val report = ProtectionHealth.evaluate(
+                ProtectionHealthManager.input(
+                    context = app,
+                    settings = settings,
+                    lastActivityAt = lastActivity,
+                    trustedContactCount = contacts.size
+                )
+            )
+
+            _uiState.value = _uiState.value.copy(
+                safetyBlocking = report.blocking.size,
+                safetyLimited = report.overall == HealthStatus.LIMITED
+            )
+        }
+    }
 
     private fun updateVolumeOnly() {
         val current = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)

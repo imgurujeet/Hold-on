@@ -56,6 +56,43 @@ class GuardStatusTest {
     }
 
     @Test
+    fun smartSafetyOnlySaysItIsWatchingWhileItsMonitorRuns() {
+        listOf(true, false).forEach { enabled ->
+            listOf(0, 1, 3).forEach { blocking ->
+                listOf(true, false).forEach { limited ->
+                    val idle = GuardCopy.describeSafety(enabled, false, blocking, limited)
+                    assertFalse(
+                        "Smart Safety claims to be watching with no monitor running",
+                        idle.headline.startsWith("Watching")
+                    )
+                }
+            }
+        }
+
+        val live = GuardCopy.describeSafety(
+            enabled = true, monitoring = true, blockingCount = 0, limited = false
+        )
+        assertEquals("Watching over you", live.headline)
+    }
+
+    @Test
+    fun aRunningMonitorStillCannotClaimCoverWithNobodyToAlert() {
+        // Monitoring is running, but something critical is missing -- most
+        // often no trusted contact. An alert would have nowhere to go, and the
+        // screen has to say so rather than look reassuring.
+        val status = GuardCopy.describeSafety(
+            enabled = true, monitoring = true, blockingCount = 1, limited = false
+        )
+        assertEquals("Can't alert anyone", status.headline)
+        assertTrue(status.support.startsWith("One thing"))
+
+        val several = GuardCopy.describeSafety(
+            enabled = true, monitoring = true, blockingCount = 3, limited = false
+        )
+        assertTrue(several.support.startsWith("3 things"))
+    }
+
+    @Test
     fun everyStateSaysSomethingAndKeepsTheHeadlineShort() {
         all().forEach { status ->
             assertTrue(status.headline.isNotBlank())

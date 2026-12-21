@@ -24,36 +24,51 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /**
- * The three things that can arm protection without being asked, each showing
- * whether it is set up, each one tap from home.
+ * The two ways pickpocket protection can arm itself without being asked.
  *
- * They live in Settings and stay there — this row is a way in, not a second
- * home for them. The dot is the whole message: lit means something is watching
- * the clock, the crowd or you, even when this screen is closed.
+ * They belong to this mode and nowhere else: both ScheduleManager and
+ * AutoProtectionManager start the engine in MODE_PICKPOCKET, never the charger
+ * alarm. Showing them beside the pocket hero is the only honest place for them.
+ * They are still set up in Settings — the dot here says whether they are live.
  */
 @Composable
-fun AddOnShortcuts(
+fun AutoArmShortcuts(
     scheduleOn: Boolean,
     autoOn: Boolean,
-    safetyOn: Boolean,
     onScheduleClick: () -> Unit,
     onAutoClick: () -> Unit,
-    onSafetyClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Shortcut("Schedule", scheduleOn, onScheduleClick)
-        Shortcut("Auto-arm", autoOn, onAutoClick)
-        Shortcut("Smart Safety", safetyOn, onSafetyClick)
+    Column(modifier = modifier.fillMaxWidth()) {
+
+        Text(
+            text = "Arm it without asking",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Tile(
+                name = "On a schedule",
+                state = if (scheduleOn) "On" else "Off",
+                on = scheduleOn,
+                onClick = onScheduleClick
+            )
+            Tile(
+                name = "When it reads a crowd",
+                state = if (autoOn) "On" else "Off",
+                on = autoOn,
+                onClick = onAutoClick
+            )
+        }
     }
 }
 
 @Composable
-private fun RowScope.Shortcut(
+private fun RowScope.Tile(
     name: String,
+    state: String,
     on: Boolean,
     onClick: () -> Unit
 ) {
@@ -61,9 +76,9 @@ private fun RowScope.Shortcut(
         modifier = Modifier
             .weight(1f)
             .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
             .clickable(onClick = onClick)
-            .padding(vertical = 14.dp, horizontal = 8.dp),
+            .padding(vertical = 14.dp, horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
@@ -84,7 +99,7 @@ private fun RowScope.Shortcut(
         )
         Spacer(Modifier.height(2.dp))
         Text(
-            text = if (on) "On" else "Off",
+            text = state,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

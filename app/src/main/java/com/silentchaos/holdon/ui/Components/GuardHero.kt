@@ -57,7 +57,9 @@ fun GuardHero(
     charging: Boolean,
     batteryPercent: Int,
     headline: String,
-    support: String
+    support: String,
+    /** Overrides the glyph inside the frame, for tabs that are not alarm modes. */
+    glyph: Int? = null
 ) {
     val scheme = MaterialTheme.colorScheme
 
@@ -139,7 +141,7 @@ fun GuardHero(
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
-                    painter = painterResource(glyphFor(mode, armed, charging)),
+                    painter = painterResource(glyph ?: glyphFor(mode, armed, charging)),
                     contentDescription = null,
                     modifier = Modifier.size(44.dp),
                     tint = if (armed) scheme.primary else scheme.onSurfaceVariant
