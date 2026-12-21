@@ -24,3 +24,6 @@ data object SmartSafety : NavKey
 
 @Serializable
 data object TrustedContacts : NavKey
+
+@Serializable
+data object NightGuardian : NavKey

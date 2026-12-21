@@ -17,6 +17,7 @@ import com.silentchaos.holdon.R
 import com.silentchaos.holdon.audio.AlarmVolume
 import com.silentchaos.holdon.safety.SafetyRepository
 import com.silentchaos.holdon.ui.Components.AutoArmShortcuts
+import com.silentchaos.holdon.ui.Components.AutoTile
 import com.silentchaos.holdon.ui.Components.BetaNote
 import com.silentchaos.holdon.ui.Components.GuardHero
 import com.silentchaos.holdon.ui.Components.GuardShape
@@ -114,10 +115,21 @@ fun AlarmPanel(
             Spacer(Modifier.height(6.dp))
 
             AutoArmShortcuts(
-                scheduleOn = state.scheduleOn,
-                autoOn = state.autoOn,
-                onScheduleClick = onScheduleClick,
-                onAutoClick = onAutoClick
+                title = "Arm it without asking",
+                tiles = listOf(
+                    AutoTile(
+                        name = "On a schedule",
+                        state = if (state.scheduleOn) "On" else "Off",
+                        on = state.scheduleOn,
+                        onClick = onScheduleClick
+                    ),
+                    AutoTile(
+                        name = "When it reads a crowd",
+                        state = if (state.autoOn) "On" else "Off",
+                        on = state.autoOn,
+                        onClick = onAutoClick
+                    )
+                )
             )
         }
     }
@@ -135,7 +147,8 @@ fun AlarmPanel(
 fun SafetyPanel(
     state: HomeUiState,
     alarmArmed: Boolean,
-    onManageContacts: () -> Unit
+    onManageContacts: () -> Unit,
+    onNightGuardianClick: () -> Unit
 ) {
     val status = GuardCopy.describeSafety(
         enabled = state.safetyOn,
@@ -177,6 +190,24 @@ fun SafetyPanel(
         )
 
         BetaNote("Test it before you rely on it.")
+
+        Spacer(Modifier.height(6.dp))
+
+        AutoArmShortcuts(
+            title = "Check on me without asking",
+            tiles = listOf(
+                AutoTile(
+                    name = "Night Guardian",
+                    state = when {
+                        !state.guardianOn -> "Off"
+                        state.safePlaces == 0 -> "Needs a safe place"
+                        else -> "On"
+                    },
+                    on = state.guardianOn && state.safePlaces > 0,
+                    onClick = onNightGuardianClick
+                )
+            )
+        )
 
         if (alarmArmed) {
             Text(

@@ -58,6 +58,11 @@ object SmartSafetyController {
         val repository = SafetyRepository(app)
         val settings = repository.current()
 
+        // Night Guardian's alarm chain follows the same settings, and it is
+        // the part that survives the app being closed, so it is kept in step
+        // here rather than anywhere that depends on a screen being open.
+        NightGuardianManager.sync(app)
+
         if (!settings.masterEnabled) {
             send(app, SafetyMonitorService.ACTION_STOP)
             return Activation.STOPPED

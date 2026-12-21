@@ -12,6 +12,7 @@ import com.silentchaos.holdon.ui.ScheduleScreen
 import com.silentchaos.holdon.ui.AutoProtectionScreen
 import com.silentchaos.holdon.ui.SettingScreen
 import com.silentchaos.holdon.ui.SmartSafetyScreen
+import com.silentchaos.holdon.ui.NightGuardianScreen
 import com.silentchaos.holdon.ui.TrustedContactsScreen
 
 
@@ -35,7 +36,8 @@ fun AppNavigation() {
                         onSettingClick = { backStack.add(Setting) },
                         onScheduleClick = { backStack.add(Schedule) },
                         onAutoProtectionClick = { backStack.add(AutoProtection) },
-                        onSmartSafetyClick = { backStack.add(SmartSafety) }
+                        onSmartSafetyClick = { backStack.add(SmartSafety) },
+                        onNightGuardianClick = { backStack.add(NightGuardian) }
                     )
                 }
 
@@ -74,6 +76,18 @@ fun AppNavigation() {
 
                 SmartSafety -> NavEntry(key) {
                     SmartSafetyScreen(
+                        onBackClick = {
+                            if (backStack.size > 1) {
+                                backStack.removeAt(backStack.lastIndex)
+                            }
+                        },
+                        onContactsClick = { backStack.add(TrustedContacts) },
+                        onNightGuardianClick = { backStack.add(NightGuardian) }
+                    )
+                }
+
+                NightGuardian -> NavEntry(key) {
+                    NightGuardianScreen(
                         onBackClick = {
                             if (backStack.size > 1) {
                                 backStack.removeAt(backStack.lastIndex)

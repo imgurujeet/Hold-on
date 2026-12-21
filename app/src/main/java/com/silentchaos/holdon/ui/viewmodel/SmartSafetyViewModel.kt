@@ -10,6 +10,7 @@ import com.silentchaos.holdon.safety.HealthReport
 import com.silentchaos.holdon.safety.HealthStatus
 import com.silentchaos.holdon.safety.ProtectionHealth
 import com.silentchaos.holdon.safety.ProtectionHealthManager
+import com.silentchaos.holdon.safety.SafePlace
 import com.silentchaos.holdon.safety.SafetyEvent
 import com.silentchaos.holdon.safety.SafetyMonitorService
 import com.silentchaos.holdon.safety.SafetyRepository
@@ -30,6 +31,7 @@ data class SmartSafetyUiState(
     val settings: SafetySettings = SafetySettings(),
     val health: HealthReport = HealthReport(HealthStatus.NOT_CONFIGURED, emptyList()),
     val contacts: List<TrustedContact> = emptyList(),
+    val safePlaces: List<SafePlace> = emptyList(),
     val session: CheckInSession? = null,
     val events: List<SafetyEvent> = emptyList(),
     val monitoring: Boolean = false,
@@ -61,24 +63,28 @@ class SmartSafetyViewModel(application: Application) : AndroidViewModel(applicat
         repository.settings, repository.contacts, repository.session
     ) { settings, contacts, session -> Triple(settings, contacts, session) }
 
+    private val places = repository.safePlaces
+
     private val history = combine(
         repository.events, repository.lastActivityAt, SafetyMonitorService.isRunning
     ) { events, lastActivity, monitoring -> Triple(events, lastActivity, monitoring) }
 
     val uiState: StateFlow<SmartSafetyUiState> = combine(
-        config, history, lastActivation, ticker
-    ) { (settings, contacts, session), (events, lastActivity, monitoring), activation, now ->
+        config, history, lastActivation, ticker, places
+    ) { (settings, contacts, session), (events, lastActivity, monitoring), activation, now, safePlaces ->
         val input = ProtectionHealthManager.input(
             context = app,
             settings = settings,
             lastActivityAt = lastActivity,
             trustedContactCount = contacts.size,
+            safePlaceCount = safePlaces.size,
             now = now
         )
         SmartSafetyUiState(
             settings = settings,
             health = ProtectionHealth.evaluate(input),
             contacts = contacts,
+            safePlaces = safePlaces,
             session = session,
             events = events,
             monitoring = monitoring,

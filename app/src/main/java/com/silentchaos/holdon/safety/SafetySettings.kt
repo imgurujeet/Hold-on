@@ -32,6 +32,22 @@ data class SafetySettings(
     val checkInTimeoutMinutes: Int = 5,
 
     /**
+     * Night Guardian: whether HoldOn may raise a check-in on its own, late at
+     * night, when the phone is away from every saved safe place.
+     *
+     * Off by default. Something that speaks up unasked has to be chosen, not
+     * inherited from an install.
+     */
+    val guardianEnabled: Boolean = false,
+
+    /** The hours it watches, in minutes since midnight. Usually wraps midnight. */
+    val guardianStartMinutes: Int = NightGuardian.DEFAULT_START,
+    val guardianEndMinutes: Int = NightGuardian.DEFAULT_END,
+
+    /** How often it may ask, while you are out in those hours. */
+    val guardianIntervalMinutes: Int = NightGuardian.DEFAULT_INTERVAL,
+
+    /**
      * Whether level 3 may happen at all. Off means check-ins still appear and
      * are logged, but nobody is ever contacted automatically — some people want
      * the nudge without the escalation.
@@ -68,6 +84,7 @@ enum class HealthArea(val title: String, val critical: Boolean) {
     MASTER_SWITCH("Smart Safety", critical = true),
     LOCATION("Location access", critical = true),
     BACKGROUND_LOCATION("Background location", critical = false),
+    NIGHT_GUARDIAN("Night Guardian", critical = false),
     LOCATION_SERVICES("Device location", critical = true),
     NOTIFICATIONS("Notifications", critical = true),
     BATTERY("Battery optimisation", critical = false),

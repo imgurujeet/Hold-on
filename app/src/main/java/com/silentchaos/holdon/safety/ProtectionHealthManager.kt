@@ -25,6 +25,8 @@ object ProtectionHealthManager {
         lastActivityAt: Long,
         /** Filled in by the contacts repository from Phase 2 onwards. */
         trustedContactCount: Int = 0,
+        /** How many safe places are saved, which decides whether Night Guardian can ever fire. */
+        safePlaceCount: Int = 0,
         now: Long = System.currentTimeMillis()
     ): HealthInput {
         val app = context.applicationContext
@@ -38,6 +40,8 @@ object ProtectionHealthManager {
             notifications = notificationsAllowed(app),
             batteryUnrestricted = batteryUnrestricted(app),
             exactAlarmsAllowed = ScheduleManager.canScheduleExactAlarms(app),
+            guardianEnabled = settings.guardianEnabled,
+            safePlaceCount = safePlaceCount,
             trustedContactCount = trustedContactCount,
             hasMessagingPath = hasTelephony(app),
             monitoringRunning = SafetyMonitorService.isRunning.value,

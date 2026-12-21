@@ -116,6 +116,12 @@
             </intent-filter>
         </receiver>
 
+        <!-- Night Guardian's alarm chain: one wake-up at a time, each booking
+             the next. Not exported: only our own alarm may trigger it. -->
+        <receiver
+            android:name=".safety.NightGuardianReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".schedule.ScheduleReceiver"
             android:exported="false">

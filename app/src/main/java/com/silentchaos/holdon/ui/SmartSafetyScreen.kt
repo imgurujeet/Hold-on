@@ -79,7 +79,8 @@ import com.silentchaos.holdon.ui.viewmodel.SmartSafetyViewModel
 @Composable
 fun SmartSafetyScreen(
     onBackClick: () -> Unit,
-    onContactsClick: () -> Unit
+    onContactsClick: () -> Unit,
+    onNightGuardianClick: () -> Unit
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -241,10 +242,10 @@ fun SmartSafetyScreen(
                         Text("What works today", style = MaterialTheme.typography.bodyLarge)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Trusted contacts, safety check-ins and escalation work now — try " +
-                                    "them with the test button below. Nothing raises a check-in " +
-                                    "by itself yet: Night Guardian (schedules and safe places) " +
-                                    "and journey monitoring are the next phases.",
+                            "Trusted contacts, check-ins and escalation work now — try them " +
+                                    "with the test button below. Night Guardian can raise a " +
+                                    "check-in on its own, late at night, when you're away from " +
+                                    "your safe places. Journey monitoring is the next phase.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                         )
@@ -260,6 +261,34 @@ fun SmartSafetyScreen(
                         text = "${item.area.title}: ${item.detail}",
                         action = item.fix ?: "Open settings"
                     ) { openAppSettings() }
+                }
+            }
+
+            // ---------- Night Guardian ----------
+            SectionTitle("Check on me without asking")
+            SettingsCard(modifier = Modifier) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Shield, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Night Guardian", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            when {
+                                !state.settings.guardianEnabled ->
+                                    "Off — nothing raises a check-in by itself"
+                                state.safePlaces.isEmpty() ->
+                                    "On, but it needs a safe place before it can ever ask"
+                                else -> "On, " + com.silentchaos.holdon.safety.NightGuardian
+                                    .windowText(
+                                        state.settings.guardianStartMinutes,
+                                        state.settings.guardianEndMinutes
+                                    ) + ", away from your safe places"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
+                    }
+                    TextButton(onClick = onNightGuardianClick) { Text("Open") }
                 }
             }
 

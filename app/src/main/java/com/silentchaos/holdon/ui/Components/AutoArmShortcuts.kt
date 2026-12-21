@@ -23,44 +23,50 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
+/** One way a feature can act without being asked. */
+data class AutoTile(
+    val name: String,
+    val state: String,
+    val on: Boolean,
+    val onClick: () -> Unit
+)
+
 /**
- * The two ways pickpocket protection can arm itself without being asked.
+ * The ways a feature can act without being asked, under a heading that says so.
  *
- * They belong to this mode and nowhere else: both ScheduleManager and
- * AutoProtectionManager start the engine in MODE_PICKPOCKET, never the charger
- * alarm. Showing them beside the pocket hero is the only honest place for them.
- * They are still set up in Settings — the dot here says whether they are live.
+ * Pocket protection has two — a schedule and the crowd reader, both of which
+ * start the engine in MODE_PICKPOCKET and belong to that mode and nowhere else.
+ * Smart Safety has Night Guardian. They are still set up on their own screens;
+ * the dot here says whether they are live, and the tile is the way in.
+ *
+ * Any feature can use this, and a new entry is one more [AutoTile].
  */
 @Composable
 fun AutoArmShortcuts(
-    scheduleOn: Boolean,
-    autoOn: Boolean,
-    onScheduleClick: () -> Unit,
-    onAutoClick: () -> Unit,
+    title: String,
+    tiles: List<AutoTile>,
     modifier: Modifier = Modifier
 ) {
+    if (tiles.isEmpty()) return
+
     Column(modifier = modifier.fillMaxWidth()) {
 
         Text(
-            text = "Arm it without asking",
+            text = title,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tile(
-                name = "On a schedule",
-                state = if (scheduleOn) "On" else "Off",
-                on = scheduleOn,
-                onClick = onScheduleClick
-            )
-            Tile(
-                name = "When it reads a crowd",
-                state = if (autoOn) "On" else "Off",
-                on = autoOn,
-                onClick = onAutoClick
-            )
+            tiles.forEach { tile ->
+                Tile(
+                    name = tile.name,
+                    state = tile.state,
+                    on = tile.on,
+                    onClick = tile.onClick
+                )
+            }
         }
     }
 }

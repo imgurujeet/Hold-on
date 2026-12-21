@@ -30,6 +30,9 @@ class SafetyRepository(context: Context) {
         /** The history is for the user, not forensics: keep it bounded. */
         const val MAX_EVENTS = 100
 
+        /** Enough for home, work and one more. A long list is a map, not a setting. */
+        const val MAX_SAFE_PLACES = 5
+
         private val MASTER = booleanPreferencesKey("master_enabled")
         private val SETUP_DONE = booleanPreferencesKey("setup_complete")
         private val DISPLAY_NAME = stringPreferencesKey("display_name")
@@ -47,6 +50,15 @@ class SafetyRepository(context: Context) {
         private val CONTACTS = stringPreferencesKey("trusted_contacts")
         private val EVENTS = stringPreferencesKey("safety_events")
         private val SESSION = stringPreferencesKey("check_in_session")
+        private val SAFE_PLACES = stringPreferencesKey("safe_places")
+
+        private val GUARDIAN = booleanPreferencesKey("guardian_enabled")
+        private val GUARDIAN_START = intPreferencesKey("guardian_start_minutes")
+        private val GUARDIAN_END = intPreferencesKey("guardian_end_minutes")
+        private val GUARDIAN_INTERVAL = intPreferencesKey("guardian_interval_minutes")
+
+        /** When Night Guardian last raised a check-in, so it can space them out. */
+        private val GUARDIAN_LAST_ASK = longPreferencesKey("guardian_last_ask_at")
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -59,6 +71,10 @@ class SafetyRepository(context: Context) {
             displayName = this[DISPLAY_NAME] ?: d.displayName,
             keepAliveRequested = this[KEEP_ALIVE] ?: d.keepAliveRequested,
             checkInTimeoutMinutes = this[TIMEOUT] ?: d.checkInTimeoutMinutes,
+            guardianEnabled = this[GUARDIAN] ?: d.guardianEnabled,
+            guardianStartMinutes = this[GUARDIAN_START] ?: d.guardianStartMinutes,
+            guardianEndMinutes = this[GUARDIAN_END] ?: d.guardianEndMinutes,
+            guardianIntervalMinutes = this[GUARDIAN_INTERVAL] ?: d.guardianIntervalMinutes,
             escalationEnabled = this[ESCALATION] ?: d.escalationEnabled,
             shareLocationInAlerts = this[SHARE_LOCATION] ?: d.shareLocationInAlerts
         )
@@ -79,7 +95,40 @@ class SafetyRepository(context: Context) {
             runCatching { json.decodeFromString<CheckInSession>(raw) }.getOrNull()
         }
 
+    private fun Preferences.readSafePlaces(): List<SafePlace> =
+        this[SAFE_PLACES]?.let { raw ->
+            runCatching { json.decodeFromString<List<SafePlace>>(raw) }.getOrNull()
+        } ?: emptyList()
+
     val settings: Flow<SafetySettings> = store.data.map { it.read() }
+
+    val safePlaces: Flow<List<SafePlace>> = store.data.map { it.readSafePlaces() }
+
+    suspend fun currentSafePlaces(): List<SafePlace> = safePlaces.first()
+
+    suspend fun saveSafePlace(place: SafePlace) {
+        store.edit { prefs ->
+            val existing = prefs.readSafePlaces().filterNot { it.id == place.id }
+            if (existing.size >= MAX_SAFE_PLACES) return@edit
+            prefs[SAFE_PLACES] = json.encodeToString(existing + place)
+        }
+    }
+
+    suspend fun removeSafePlace(id: String) {
+        store.edit { prefs ->
+            prefs[SAFE_PLACES] = json.encodeToString(
+                prefs.readSafePlaces().filterNot { it.id == id }
+            )
+        }
+    }
+
+    val guardianLastAskAt: Flow<Long> = store.data.map { it[GUARDIAN_LAST_ASK] ?: 0L }
+
+    suspend fun currentGuardianLastAsk(): Long = guardianLastAskAt.first()
+
+    suspend fun markGuardianAsked(at: Long = System.currentTimeMillis()) {
+        store.edit { it[GUARDIAN_LAST_ASK] = at }
+    }
 
     val lastActivityAt: Flow<Long> = store.data.map { it[LAST_ACTIVITY] ?: 0L }
 

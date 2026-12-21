@@ -19,6 +19,8 @@ class ProtectionHealthTest {
         notifications = true,
         batteryUnrestricted = true,
         exactAlarmsAllowed = true,
+        guardianEnabled = true,
+        safePlaceCount = 1,
         trustedContactCount = 2,
         hasMessagingPath = true,
         monitoringRunning = true,
@@ -87,7 +89,11 @@ class ProtectionHealthTest {
 
     @Test
     fun missingBackgroundLocationLimitsButDoesNotBlock() {
-        val report = ProtectionHealth.evaluate(healthy().copy(backgroundLocation = false))
+        // With nothing relying on it -- Night Guardian off -- "only while the
+        // app is open" costs a convenience, not a promise.
+        val report = ProtectionHealth.evaluate(
+            healthy().copy(backgroundLocation = false, guardianEnabled = false)
+        )
         assertEquals(HealthStatus.LIMITED, report.overall)
         assertTrue(report.blocking.isEmpty())
     }
@@ -115,6 +121,34 @@ class ProtectionHealthTest {
             statusOf(ProtectionHealth.evaluate(healthy().copy(trustedContactCount = 0)),
                 HealthArea.TRUSTED_CONTACTS)
         )
+    }
+
+    @Test
+    fun guardianOnWithNowhereSavedSaysItWillNeverAsk() {
+        // The quiet failure this is here to prevent: Night Guardian switched
+        // on, no safe place saved, so every rule refuses and it never fires --
+        // while the screen looks perfectly healthy.
+        val report = ProtectionHealth.evaluate(healthy().copy(safePlaceCount = 0))
+        assertEquals(HealthStatus.LIMITED, statusOf(report, HealthArea.NIGHT_GUARDIAN))
+        assertNotEquals(HealthStatus.READY, report.overall)
+    }
+
+    @Test
+    fun guardianOnWithoutBackgroundLocationIsAPermissionProblemNotAShrug() {
+        // Without "all the time", the alarm wakes, cannot read a fix, and goes
+        // back to sleep -- every night, in silence.
+        val report = ProtectionHealth.evaluate(healthy().copy(backgroundLocation = false))
+        assertEquals(
+            HealthStatus.PERMISSION_REQUIRED,
+            statusOf(report, HealthArea.BACKGROUND_LOCATION)
+        )
+    }
+
+    @Test
+    fun guardianOffIsNotAFault() {
+        val report = ProtectionHealth.evaluate(healthy().copy(guardianEnabled = false))
+        assertEquals(HealthStatus.NOT_CONFIGURED, statusOf(report, HealthArea.NIGHT_GUARDIAN))
+        assertTrue(report.blocking.isEmpty())
     }
 
     @Test

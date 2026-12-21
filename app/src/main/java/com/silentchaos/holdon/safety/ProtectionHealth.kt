@@ -16,6 +16,9 @@ data class HealthInput(
     val batteryUnrestricted: Boolean = false,
     /** Whether Android lets HoldOn schedule exact alarms. */
     val exactAlarmsAllowed: Boolean = false,
+    /** Night Guardian's state, because it changes what the gaps above cost. */
+    val guardianEnabled: Boolean = false,
+    val safePlaceCount: Int = 0,
     val trustedContactCount: Int = 0,
     /** The phone can send an SMS at all (has telephony hardware). */
     val hasMessagingPath: Boolean = false,
@@ -48,6 +51,7 @@ object ProtectionHealth {
             add(notifications(input))
             add(battery(input))
             add(alarms(input))
+            add(guardian(input))
             add(trustedContacts(input))
             add(messaging(input))
             add(monitoring(input))
@@ -109,6 +113,15 @@ object ProtectionHealth {
             HealthArea.BACKGROUND_LOCATION, HealthStatus.PERMISSION_REQUIRED,
             "Needs location access first", "Allow location access"
         )
+        // What this gap costs depends on whether anything relies on it. With
+        // Night Guardian on, "only while the app is open" means it never fires
+        // at all, which is worth more than a shrug.
+        !i.backgroundLocation && i.guardianEnabled -> HealthItem(
+            HealthArea.BACKGROUND_LOCATION, HealthStatus.PERMISSION_REQUIRED,
+            "Night Guardian can't tell where you are while HoldOn is closed, which is every " +
+                    "time it would matter. Allow location \"all the time\"",
+            "Allow all the time"
+        )
         !i.backgroundLocation -> HealthItem(
             HealthArea.BACKGROUND_LOCATION, HealthStatus.LIMITED,
             "Safe-place checks only work while HoldOn is open. Allow location \"all the time\" " +
@@ -158,6 +171,28 @@ object ProtectionHealth {
             "HoldOn can't set exact alarms, so a check-in deadline — and the alert that " +
                     "follows it — may be several minutes late",
             "Allow alarms & reminders"
+        )
+    }
+
+    /**
+     * Night Guardian, which is the one thing here that can speak up on its own.
+     * Off is a choice, not a fault. On with nothing saved is the trap: it would
+     * never fire, and without saying so the screen would imply it might.
+     */
+    private fun guardian(i: HealthInput) = when {
+        !i.guardianEnabled -> HealthItem(
+            HealthArea.NIGHT_GUARDIAN, HealthStatus.NOT_CONFIGURED,
+            "Off — nothing raises a check-in by itself"
+        )
+        i.safePlaceCount == 0 -> HealthItem(
+            HealthArea.NIGHT_GUARDIAN, HealthStatus.LIMITED,
+            "On, but it can't tell home from anywhere else until you save a safe place, so it " +
+                    "will never ask",
+            "Save a safe place"
+        )
+        else -> HealthItem(
+            HealthArea.NIGHT_GUARDIAN, HealthStatus.READY,
+            "On — it checks on you after hours, away from your safe places"
         )
     }
 

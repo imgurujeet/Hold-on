@@ -52,6 +52,8 @@ data class HomeUiState(
     val safetyOn: Boolean = false,
     val safetyMonitoring: Boolean = false,
     val safetyCheckInOpen: Boolean = false,
+    val guardianOn: Boolean = false,
+    val safePlaces: Int = 0,
     val safetyContacts: Int = 0,
     val safetyTimeoutMinutes: Int = 5,
     val safetyBlocking: Int = 0,
@@ -183,7 +185,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             safetyRepository.settings.collect { settings ->
                 _uiState.value = _uiState.value.copy(
                     safetyOn = settings.masterEnabled,
-                    safetyTimeoutMinutes = settings.checkInTimeoutMinutes
+                    safetyTimeoutMinutes = settings.checkInTimeoutMinutes,
+                    guardianOn = settings.masterEnabled && settings.guardianEnabled
                 )
             }
         }
@@ -197,6 +200,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             SafetyMonitorService.isRunning.collect { running ->
                 _uiState.value = _uiState.value.copy(safetyMonitoring = running)
+            }
+        }
+
+        viewModelScope.launch {
+            safetyRepository.safePlaces.collect { places ->
+                _uiState.value = _uiState.value.copy(safePlaces = places.size)
             }
         }
 
@@ -254,7 +263,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     context = app,
                     settings = settings,
                     lastActivityAt = lastActivity,
-                    trustedContactCount = contacts.size
+                    trustedContactCount = contacts.size,
+                    safePlaceCount = safetyRepository.currentSafePlaces().size
                 )
             )
 
