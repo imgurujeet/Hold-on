@@ -153,7 +153,7 @@ fun SmartSafetyScreen(
                                 shape = MaterialTheme.shapes.small
                             ) {
                                 Text(
-                                    "EARLY",
+                                    "Beta",
                                     style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )

@@ -1,7 +1,7 @@
 package com.silentchaos.holdon.ui
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,18 +21,20 @@ class GuardStatusTest {
         }
 
     @Test
-    fun onlyAnArmedGuardSaysItIsWatching() {
+    fun onlyAnArmedGuardSaysItIsOnGuard() {
         ProtectionModeUI.entries.forEach { mode ->
             listOf(true, false).forEach { charging ->
                 val idle = GuardCopy.describe(mode, armed = false, charging = charging)
-                assertFalse(
-                    "$mode (charging=$charging) claims to be watching while disarmed",
-                    idle.headline.startsWith("Watching")
+                assertNotEquals(
+                    "$mode (charging=$charging) claims to be on guard while disarmed",
+                    GuardCopy.ON_GUARD,
+                    idle.headline
                 )
                 val armed = GuardCopy.describe(mode, armed = true, charging = charging)
-                assertTrue(
-                    "$mode (charging=$charging) does not say it is watching while armed",
-                    armed.headline.startsWith("Watching")
+                assertEquals(
+                    "$mode (charging=$charging) does not say it is on guard while armed",
+                    GuardCopy.ON_GUARD,
+                    armed.headline
                 )
             }
         }
@@ -43,8 +45,8 @@ class GuardStatusTest {
         val status = GuardCopy.describe(
             ProtectionModeUI.CHARGER, armed = false, charging = false
         )
-        assertEquals("Not watching", status.headline)
-        assertTrue(status.support.contains("Plug in a charger"))
+        assertEquals("Needs a charger", status.headline)
+        assertTrue(status.support.contains("Plug one in"))
     }
 
     @Test
@@ -52,18 +54,20 @@ class GuardStatusTest {
         val status = GuardCopy.describe(
             ProtectionModeUI.PICKPOCKET, armed = false, charging = true
         )
-        assertTrue(status.support.contains("Unplug the charger"))
+        assertEquals("Unplug first", status.headline)
+        assertTrue(status.support.contains("needs the phone loose"))
     }
 
     @Test
-    fun smartSafetyOnlySaysItIsWatchingWhileItsMonitorRuns() {
+    fun smartSafetyOnlyClaimsCoverWhileItsMonitorRuns() {
         listOf(true, false).forEach { enabled ->
             listOf(0, 1, 3).forEach { blocking ->
                 listOf(true, false).forEach { limited ->
                     val idle = GuardCopy.describeSafety(enabled, false, blocking, limited)
-                    assertFalse(
-                        "Smart Safety claims to be watching with no monitor running",
-                        idle.headline.startsWith("Watching")
+                    assertNotEquals(
+                        "Smart Safety claims to be looking out with no monitor running",
+                        GuardCopy.LOOKING_OUT,
+                        idle.headline
                     )
                 }
             }
@@ -72,7 +76,7 @@ class GuardStatusTest {
         val live = GuardCopy.describeSafety(
             enabled = true, monitoring = true, blockingCount = 0, limited = false
         )
-        assertEquals("Watching over you", live.headline)
+        assertEquals(GuardCopy.LOOKING_OUT, live.headline)
     }
 
     @Test

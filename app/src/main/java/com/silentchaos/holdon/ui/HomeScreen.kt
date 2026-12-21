@@ -22,9 +22,12 @@ import com.silentchaos.holdon.R
 import com.silentchaos.holdon.biometric.Authenticator
 import com.silentchaos.holdon.engine.SecurityEngineService
 import com.silentchaos.holdon.safety.SafetyRepository
-import com.silentchaos.holdon.ui.Components.AlarmVolumeSection
+import com.silentchaos.holdon.ui.Components.AlarmVolumeRow
+import com.silentchaos.holdon.ui.Components.AlarmVolumeSheet
 import com.silentchaos.holdon.ui.Components.AutoArmShortcuts
+import com.silentchaos.holdon.ui.Components.BetaNote
 import com.silentchaos.holdon.ui.Components.GuardHero
+import com.silentchaos.holdon.ui.Components.GuardShape
 import com.silentchaos.holdon.ui.Components.ModeToggleBar
 import com.silentchaos.holdon.ui.Components.PickPocketModeSelector
 import com.silentchaos.holdon.ui.Components.PickPocketModeSheet
@@ -59,6 +62,7 @@ fun HomeScreen(
 
     val authenticator = remember { Authenticator() }
     var showSheet by remember { mutableStateOf(false) }
+    var showVolumeSheet by remember { mutableStateOf(false) }
 
     var tab by rememberSaveable { mutableStateOf(HomeTab.of(uiState.selectedMode)) }
 
@@ -181,12 +185,18 @@ fun HomeScreen(
                     )
 
                     GuardHero(
-                        mode = mode,
-                        armed = uiState.isMonitoring,
-                        charging = uiState.isCharging,
-                        batteryPercent = uiState.batteryPercent,
+                        glyph = if (mode == ProtectionModeUI.PICKPOCKET)
+                            R.drawable.ic_pickpocket
+                        else
+                            R.drawable.ic_bolt,
+                        live = uiState.isMonitoring,
                         headline = status.headline,
-                        support = status.support
+                        support = status.support,
+                        shape = GuardShape.PHONE,
+                        fillFraction = if (uiState.isCharging)
+                            uiState.batteryPercent / 100f
+                        else 0f,
+                        caption = if (uiState.isCharging) "${uiState.batteryPercent}%" else null
                     )
 
                     if (tab == HomeTab.PICKPOCKET) {
@@ -195,19 +205,15 @@ fun HomeScreen(
                             currentMode = uiState.pickPocketMode,
                             onClick = { showSheet = true }
                         )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "Still in beta — test it before you rely on it.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Spacer(Modifier.height(12.dp))
+                        BetaNote("Test it before you rely on it.")
                     }
 
                     Spacer(Modifier.height(32.dp))
 
-                    AlarmVolumeSection(
+                    AlarmVolumeRow(
                         volumePercent = uiState.volumePercent,
-                        onVolumeChange = { viewModel.setAlarmVolumeFromPercent(it) }
+                        onClick = { showVolumeSheet = true }
                     )
 
                     if (tab == HomeTab.PICKPOCKET) {
@@ -230,17 +236,18 @@ fun HomeScreen(
                     )
 
                     GuardHero(
-                        mode = ProtectionModeUI.CHARGER,
-                        armed = uiState.safetyMonitoring,
-                        charging = false,
-                        batteryPercent = 0,
+                        glyph = R.drawable.ic_safety_walk,
+                        live = uiState.safetyMonitoring,
                         headline = status.headline,
                         support = status.support,
-                        glyph = if (uiState.safetyMonitoring) R.drawable.ic_watching
-                        else R.drawable.smartphone
+                        shape = GuardShape.RING
                     )
 
-                    Spacer(Modifier.height(32.dp))
+                    Spacer(Modifier.height(16.dp))
+
+                    BetaNote("Test it before you rely on it.")
+
+                    Spacer(Modifier.height(24.dp))
 
                     SafetySummary(
                         contactCount = uiState.safetyContacts,
@@ -262,6 +269,19 @@ fun HomeScreen(
             }
 
             Spacer(Modifier.height(28.dp))
+        }
+
+        if (showVolumeSheet) {
+
+            ModalBottomSheet(
+                onDismissRequest = { showVolumeSheet = false },
+                sheetState = rememberModalBottomSheetState()
+            ) {
+                AlarmVolumeSheet(
+                    volumePercent = uiState.volumePercent,
+                    onVolumeChange = { viewModel.setAlarmVolumeFromPercent(it) }
+                )
+            }
         }
 
         if (showSheet) {
