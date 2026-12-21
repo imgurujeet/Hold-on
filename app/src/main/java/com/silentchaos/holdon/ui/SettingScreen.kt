@@ -42,10 +42,64 @@ import com.silentchaos.holdon.ui.Components.TopBarSettingScreen
 import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.silentchaos.holdon.ui.viewmodel.SettingsViewModel
+import com.silentchaos.holdon.schedule.ScheduleRepository
+import com.silentchaos.holdon.auto.AutoRepository
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+
+@Composable
+private fun SettingsNavCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+        )
+    }
+}
 
 
 @Composable
-fun SettingScreen(onBackClick :() -> Unit) {
+fun SettingScreen(
+    onBackClick :() -> Unit,
+    onScheduleClick: () -> Unit,
+    onAutoProtectionClick: () -> Unit
+) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val screenWidth = configuration.screenWidthDp
@@ -53,6 +107,23 @@ fun SettingScreen(onBackClick :() -> Unit) {
 
     val viewModel: SettingsViewModel = viewModel()
     val uiState by viewModel.uiState.collectAsState()
+    val scheduleSettings by remember { ScheduleRepository(context).settings }
+        .collectAsState(initial = null)
+    val scheduleStatus = when {
+        scheduleSettings == null -> ""
+        scheduleSettings?.enabled != true -> "Off · start protection automatically at set times"
+        else -> {
+            val count = scheduleSettings!!.schedules.count { it.enabled }
+            "On · $count active window" + if (count == 1) "" else "s"
+        }
+    }
+    val autoSettings by remember { AutoRepository(context).settings }
+        .collectAsState(initial = null)
+    val autoStatus = when {
+        autoSettings == null -> ""
+        autoSettings?.enabled == true -> "On · turns on in crowded places"
+        else -> "Off · turn on protection in crowds (Beta)"
+    }
     var showFeedbackDialog by remember { mutableStateOf(false) }
 
 
@@ -75,6 +146,7 @@ fun SettingScreen(onBackClick :() -> Unit) {
                modifier = Modifier
                    .padding(innerPadding)
                    .fillMaxSize()
+                   .verticalScroll(rememberScrollState())
                    .padding(horizontal = 16.dp)
            ) {
 
@@ -86,6 +158,27 @@ fun SettingScreen(onBackClick :() -> Unit) {
                        viewModel.selectSound(soundId)
                    }
                )
+               Spacer(modifier = Modifier.height(16.dp))
+               Text(
+                   text = "Protection",
+                   style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                   color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+               )
+               Spacer(modifier = Modifier.height(8.dp))
+               SettingsNavCard(
+                   title = "Scheduled protection",
+                   subtitle = scheduleStatus,
+                   icon = Icons.Default.Schedule,
+                   onClick = onScheduleClick
+               )
+               Spacer(modifier = Modifier.height(8.dp))
+               SettingsNavCard(
+                   title = "Auto protection",
+                   subtitle = autoStatus,
+                   icon = Icons.Default.Groups,
+                   onClick = onAutoProtectionClick
+               )
+
                 Spacer(modifier = Modifier.height(16.dp))
                Text(
                    text = "Socials",

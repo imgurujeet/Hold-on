@@ -13,3 +13,9 @@ data object  Setting : NavKey
 @Serializable
 data object Info : NavKey
 
+@Serializable
+data object Schedule : NavKey
+
+@Serializable
+data object AutoProtection : NavKey
+

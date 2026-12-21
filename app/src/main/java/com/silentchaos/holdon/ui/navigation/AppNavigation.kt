@@ -8,6 +8,8 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.silentchaos.holdon.ui.HomeScreen
 import com.silentchaos.holdon.ui.InfoScreen
+import com.silentchaos.holdon.ui.ScheduleScreen
+import com.silentchaos.holdon.ui.AutoProtectionScreen
 import com.silentchaos.holdon.ui.SettingScreen
 
 
@@ -44,6 +46,28 @@ fun AppNavigation() {
 
                 Setting -> NavEntry(key) {
                     SettingScreen(
+                        onBackClick = {
+                            if (backStack.size > 1) {
+                                backStack.removeAt(backStack.lastIndex)
+                            }
+                        },
+                        onScheduleClick = { backStack.add(Schedule) },
+                        onAutoProtectionClick = { backStack.add(AutoProtection) }
+                    )
+                }
+
+                AutoProtection -> NavEntry(key) {
+                    AutoProtectionScreen(
+                        onBackClick = {
+                            if (backStack.size > 1) {
+                                backStack.removeAt(backStack.lastIndex)
+                            }
+                        }
+                    )
+                }
+
+                Schedule -> NavEntry(key) {
+                    ScheduleScreen(
                         onBackClick = {
                             if (backStack.size > 1) {
                                 backStack.removeAt(backStack.lastIndex)

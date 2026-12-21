@@ -8,6 +8,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.RequiresApi
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
+import com.silentchaos.holdon.schedule.ScheduleManager
+import com.silentchaos.holdon.auto.AutoProtectionManager
+import kotlinx.coroutines.launch
 import com.silentchaos.holdon.ui.navigation.AppNavigation
 import com.silentchaos.holdon.ui.theme.HoldOnTheme
 
@@ -15,6 +19,11 @@ class MainActivity : FragmentActivity() {
     @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Self-heal the schedule alarm (e.g. after a force-stop cleared it)
+        lifecycleScope.launch {
+            ScheduleManager.reschedule(applicationContext)
+            AutoProtectionManager.sync(applicationContext)
+        }
         setContent {
             enableEdgeToEdge()
             HoldOnTheme {

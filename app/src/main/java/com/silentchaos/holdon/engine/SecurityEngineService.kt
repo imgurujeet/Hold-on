@@ -14,7 +14,13 @@ import com.silentchaos.holdon.data.preferences.AppPreferencesImpl
 import com.silentchaos.holdon.detection.ChargerDetection
 import com.silentchaos.holdon.detection.PickPocketConfig
 import com.silentchaos.holdon.detection.PickPocketDetection
+import com.silentchaos.holdon.auto.AutoRepository
+import com.silentchaos.holdon.schedule.ScheduleRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 class SecurityEngineService : Service() {
@@ -29,7 +35,37 @@ class SecurityEngineService : Service() {
         const val EXTRA_MODE = "EXTRA_MODE"
         const val MODE_CHARGER = "MODE_CHARGER"
         const val MODE_PICKPOCKET = "MODE_PICKPOCKET"
+
+        /** Who started protection: the user (default) or a schedule. */
+        const val EXTRA_SOURCE = "EXTRA_SOURCE"
+        const val SOURCE_USER = "SOURCE_USER"
+        const val SOURCE_SCHEDULE = "SOURCE_SCHEDULE"
+        const val SOURCE_AUTO = "SOURCE_AUTO"
+
+        /** Why ACTION_STOP was sent. Anything but AUTO counts as the user. */
+        const val EXTRA_STOP_REASON = "EXTRA_STOP_REASON"
+        const val STOP_REASON_AUTO = "STOP_REASON_AUTO"
+
+        /** Optional sensitivity override for this session (used by schedules). */
+        const val EXTRA_THRESHOLD = "EXTRA_THRESHOLD"
+        const val EXTRA_DELAY = "EXTRA_DELAY"
+
+        // Remembers the running session so a START_STICKY restart resumes the
+        // right mode instead of silently falling back to charger mode.
+        private const val SESSION_PREFS = "engine_session"
+        private const val KEY_MODE = "mode"
+        private const val KEY_SOURCE = "source"
+        private const val KEY_THRESHOLD = "threshold"
+        private const val KEY_DELAY = "delay"
     }
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private lateinit var scheduleRepository: ScheduleRepository
+    private lateinit var autoRepository: AutoRepository
+
+    private var currentSource: String = SOURCE_USER
+    private var thresholdOverride: Float? = null
+    private var delayOverride: Long? = null
 
     private lateinit var chargerDetection: ChargerDetection
     private var pickPocketDetection: PickPocketDetection? = null
@@ -43,6 +79,8 @@ class SecurityEngineService : Service() {
         super.onCreate()
 
         preferences = AppPreferencesImpl(applicationContext)
+        scheduleRepository = ScheduleRepository(applicationContext)
+        autoRepository = AutoRepository(applicationContext)
 
         val audioManager = AlertAudioManager(this)
         val notificationManager = AlertNotificationManager(this)
@@ -71,17 +109,29 @@ class SecurityEngineService : Service() {
         when (intent?.action) {
 
             ACTION_START -> {
-                currentMode = intent.getStringExtra(EXTRA_MODE)
-                    ?: MODE_CHARGER
+                if (!isEngineRunning) {
+                    currentMode = intent.getStringExtra(EXTRA_MODE) ?: MODE_CHARGER
+                    currentSource = intent.getStringExtra(EXTRA_SOURCE) ?: SOURCE_USER
+                    thresholdOverride = intent.getFloatExtra(EXTRA_THRESHOLD, -1f)
+                        .takeIf { it > 0f }
+                    delayOverride = intent.getLongExtra(EXTRA_DELAY, -1L)
+                        .takeIf { it > 0L }
+                }
                 startEngine()
             }
 
             ACTION_STOP -> {
-                stopEngine()
+                val byUser = intent.getStringExtra(EXTRA_STOP_REASON) != STOP_REASON_AUTO
+                stopEngine(stoppedByUser = byUser)
                 stopSelf()
             }
 
             null -> {
+                // Restarted by the system after being killed
+                if (!restoreSession()) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 startEngine()
             }
         }
@@ -114,11 +164,13 @@ class SecurityEngineService : Service() {
                     return
                 }
 
-                // Read latest config from DataStore
+                // Read latest config from DataStore; a schedule may override it
                 val config = runBlocking {
                     PickPocketConfig(
-                        motionThreshold = preferences.motionThreshold.first(),
-                        verificationDelay = preferences.verificationDelay.first()
+                        motionThreshold = thresholdOverride
+                            ?: preferences.motionThreshold.first(),
+                        verificationDelay = delayOverride
+                            ?: preferences.verificationDelay.first()
                     )
                 }
 
@@ -142,9 +194,22 @@ class SecurityEngineService : Service() {
                 pickPocketDetection?.start()
             }
         }
+
+        saveSession()
+        val fromSchedule = currentSource == SOURCE_SCHEDULE
+        val fromAuto = currentSource == SOURCE_AUTO
+        serviceScope.launch {
+            // Armed by hand while auto mode was watching: a signal auto mode
+            // may be holding back too much (learning is opt-out in settings).
+            if (!fromAuto && !fromSchedule && currentMode == MODE_PICKPOCKET) {
+                autoRepository.onManualStart()
+            }
+            scheduleRepository.setSessionActive(fromSchedule)
+            autoRepository.setSessionActive(fromAuto)
+        }
     }
 
-    private fun stopEngine() {
+    private fun stopEngine(stoppedByUser: Boolean = true) {
 
         if (!isEngineRunning) return
         isEngineRunning = false
@@ -154,7 +219,39 @@ class SecurityEngineService : Service() {
 
         SecurityEngine.stopMonitoring()
 
+        clearSession()
+        val wasAuto = currentSource == SOURCE_AUTO
+        serviceScope.launch {
+            scheduleRepository.setSessionActive(false)
+            // User disarmed an auto session: respect it and back off for a while
+            if (wasAuto && stoppedByUser) autoRepository.snoozeAfterManualStop()
+            else autoRepository.setSessionActive(false)
+        }
+
         stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    private fun saveSession() {
+        getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit().apply {
+            putString(KEY_MODE, currentMode)
+            putString(KEY_SOURCE, currentSource)
+            putFloat(KEY_THRESHOLD, thresholdOverride ?: -1f)
+            putLong(KEY_DELAY, delayOverride ?: -1L)
+        }.apply()
+    }
+
+    private fun restoreSession(): Boolean {
+        val prefs = getSharedPreferences(SESSION_PREFS, MODE_PRIVATE)
+        val mode = prefs.getString(KEY_MODE, null) ?: return false
+        currentMode = mode
+        currentSource = prefs.getString(KEY_SOURCE, SOURCE_USER) ?: SOURCE_USER
+        thresholdOverride = prefs.getFloat(KEY_THRESHOLD, -1f).takeIf { it > 0f }
+        delayOverride = prefs.getLong(KEY_DELAY, -1L).takeIf { it > 0L }
+        return true
+    }
+
+    private fun clearSession() {
+        getSharedPreferences(SESSION_PREFS, MODE_PRIVATE).edit().clear().apply()
     }
 
     override fun onDestroy() {
@@ -164,6 +261,8 @@ class SecurityEngineService : Service() {
             pickPocketDetection?.stop()
             SecurityEngine.stopMonitoring()
         }
+        // serviceScope is intentionally not cancelled: the short DataStore
+        // write launched by stopEngine() must finish after stopSelf().
 
         super.onDestroy()
     }
@@ -184,7 +283,11 @@ class SecurityEngineService : Service() {
             manager.createNotificationChannel(channel)
         }
 
-        val text = if (currentMode == MODE_PICKPOCKET)
+        val text = if (currentMode == MODE_PICKPOCKET && currentSource == SOURCE_AUTO)
+            "Auto protection: busy place detected"
+        else if (currentMode == MODE_PICKPOCKET && currentSource == SOURCE_SCHEDULE)
+            "Scheduled pickpocket protection is on"
+        else if (currentMode == MODE_PICKPOCKET)
             "Monitoring pickpocket protection"
         else
             "Monitoring charger status"

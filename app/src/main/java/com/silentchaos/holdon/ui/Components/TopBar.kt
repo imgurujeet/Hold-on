@@ -83,7 +83,12 @@ fun TopBar(onInfoClick : () -> Unit,onSettingClick : () -> Unit, screenWidth: In
 
 
 @Composable
-fun  TopBarSettingScreen(onBackClick : () -> Unit, screenWidth: Int, screenHeight: Int){
+fun  TopBarSettingScreen(
+    onBackClick : () -> Unit,
+    screenWidth: Int,
+    screenHeight: Int,
+    title: String = "Settings"
+){
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -102,7 +107,7 @@ fun  TopBarSettingScreen(onBackClick : () -> Unit, screenWidth: Int, screenHeigh
                 ),
             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
         Text(
-            text = "Settings",
+            text = title,
             style = MaterialTheme.typography.headlineSmall,
             modifier = Modifier
                 .fillMaxWidth()

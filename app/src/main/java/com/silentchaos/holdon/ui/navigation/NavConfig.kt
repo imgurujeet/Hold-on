@@ -14,6 +14,8 @@ val navConfig = SavedStateConfiguration {
             subclass(Home::class,Home.serializer())
             subclass(Setting::class,Setting.serializer())
             subclass(Info::class,Info.serializer())
+            subclass(Schedule::class,Schedule.serializer())
+            subclass(AutoProtection::class,AutoProtection.serializer())
 
         }
     }

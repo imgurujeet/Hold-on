@@ -15,8 +15,8 @@ android {
         applicationId = "com.silentchaos.holdon"
         minSdk = 28
         targetSdk = 36
-        versionCode = 10
-        versionName = "2.0.2"
+        versionCode = 13
+        versionName = "2.0.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -78,5 +78,6 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.play.services.location)
 
 }
