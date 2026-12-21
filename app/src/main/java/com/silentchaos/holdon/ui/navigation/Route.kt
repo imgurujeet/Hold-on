@@ -21,3 +21,6 @@ data object AutoProtection : NavKey
 
 @Serializable
 data object SmartSafety : NavKey
+
+@Serializable
+data object TrustedContacts : NavKey

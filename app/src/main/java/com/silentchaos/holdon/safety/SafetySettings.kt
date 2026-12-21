@@ -26,7 +26,20 @@ data class SafetySettings(
      * Keep monitoring running even on phones that restrict background work.
      * Surfaced as a warning rather than silently assumed.
      */
-    val keepAliveRequested: Boolean = true
+    val keepAliveRequested: Boolean = true,
+
+    /** Minutes the user gets to answer a check-in before contacts are alerted. */
+    val checkInTimeoutMinutes: Int = 5,
+
+    /**
+     * Whether level 3 may happen at all. Off means check-ins still appear and
+     * are logged, but nobody is ever contacted automatically — some people want
+     * the nudge without the escalation.
+     */
+    val escalationEnabled: Boolean = true,
+
+    /** Attach the last known location to an alert. Off means the text says so. */
+    val shareLocationInAlerts: Boolean = true
 )
 
 /** How a single part of the protection chain is doing. */

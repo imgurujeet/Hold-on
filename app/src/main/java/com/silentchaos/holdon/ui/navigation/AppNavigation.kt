@@ -12,6 +12,7 @@ import com.silentchaos.holdon.ui.ScheduleScreen
 import com.silentchaos.holdon.ui.AutoProtectionScreen
 import com.silentchaos.holdon.ui.SettingScreen
 import com.silentchaos.holdon.ui.SmartSafetyScreen
+import com.silentchaos.holdon.ui.TrustedContactsScreen
 
 
 @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
@@ -70,6 +71,17 @@ fun AppNavigation() {
 
                 SmartSafety -> NavEntry(key) {
                     SmartSafetyScreen(
+                        onBackClick = {
+                            if (backStack.size > 1) {
+                                backStack.removeAt(backStack.lastIndex)
+                            }
+                        },
+                        onContactsClick = { backStack.add(TrustedContacts) }
+                    )
+                }
+
+                TrustedContacts -> NavEntry(key) {
+                    TrustedContactsScreen(
                         onBackClick = {
                             if (backStack.size > 1) {
                                 backStack.removeAt(backStack.lastIndex)

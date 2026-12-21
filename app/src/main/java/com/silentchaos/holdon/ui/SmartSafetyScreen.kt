@@ -23,10 +23,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -34,6 +39,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,8 +57,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.silentchaos.holdon.safety.HealthArea
 import com.silentchaos.holdon.safety.HealthItem
 import com.silentchaos.holdon.safety.HealthStatus
+import com.silentchaos.holdon.safety.CheckInPolicy
+import com.silentchaos.holdon.safety.SafetyEvent
+import com.silentchaos.holdon.safety.SafetyLocation
+import com.silentchaos.holdon.safety.SafetyRepository
 import com.silentchaos.holdon.safety.SmartSafetyController
+import com.silentchaos.holdon.ui.Components.ChoiceChips
 import com.silentchaos.holdon.ui.Components.SectionTitle
+import com.silentchaos.holdon.ui.Components.SwitchRow
 import com.silentchaos.holdon.ui.Components.SettingsCard
 import com.silentchaos.holdon.ui.Components.TopBarSettingScreen
 import com.silentchaos.holdon.ui.viewmodel.SmartSafetyViewModel
@@ -63,12 +77,19 @@ import com.silentchaos.holdon.ui.viewmodel.SmartSafetyViewModel
  * phases as their own cards on this screen — the layout is built to grow.
  */
 @Composable
-fun SmartSafetyScreen(onBackClick: () -> Unit) {
+fun SmartSafetyScreen(
+    onBackClick: () -> Unit,
+    onContactsClick: () -> Unit
+) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val viewModel: SmartSafetyViewModel = viewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val health = state.health
+
+    var nameDraft by remember(state.settings.displayName) {
+        mutableStateOf(state.settings.displayName)
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -159,6 +180,53 @@ fun SmartSafetyScreen(onBackClick: () -> Unit) {
                 )
             }
 
+            // ---------- A check-in waiting for an answer ----------
+            state.openSession?.let { session ->
+                val secondsLeft = CheckInPolicy.secondsLeft(session, state.now)
+                SettingsCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.NotificationsActive,
+                            null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Are you OK?", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                session.checkInReason.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (state.settings.escalationEnabled && state.contacts.isNotEmpty())
+                            "Answer within ${secondsLeft / 60}:${"%02d".format(secondsLeft % 60)} " +
+                                    "or an alert will be prepared for " +
+                                    state.contacts.joinToString(" and ") { it.displayName } + "."
+                        else if (state.contacts.isEmpty())
+                            "Nobody will be contacted: you haven't added a trusted contact."
+                        else
+                            "Escalation is switched off, so nobody will be contacted.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = { viewModel.markSafe() },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("I'm safe") }
+                        OutlinedButton(
+                            onClick = { viewModel.requestHelp() },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("I need help") }
+                    }
+                }
+            }
+
             // ---------- Honest statement of what this build can do ----------
             SettingsCard {
                 Row(verticalAlignment = Alignment.Top) {
@@ -170,16 +238,13 @@ fun SmartSafetyScreen(onBackClick: () -> Unit) {
                     )
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text(
-                            "What works today",
-                            style = MaterialTheme.typography.bodyLarge
-                        )
+                        Text("What works today", style = MaterialTheme.typography.bodyLarge)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "This is the foundation: the switch, the monitor and this health " +
-                                    "check. Trusted contacts, safety check-ins, Night Guardian and " +
-                                    "journey monitoring are being added one at a time. Nothing here " +
-                                    "will contact anyone yet — when it can, this card will say so.",
+                            "Trusted contacts, safety check-ins and escalation work now — try " +
+                                    "them with the test button below. Nothing raises a check-in " +
+                                    "by itself yet: Night Guardian (schedules and safe places) " +
+                                    "and journey monitoring are the next phases.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                         )
@@ -195,6 +260,115 @@ fun SmartSafetyScreen(onBackClick: () -> Unit) {
                         text = "${item.area.title}: ${item.detail}",
                         action = item.fix ?: "Open settings"
                     ) { openAppSettings() }
+                }
+            }
+
+            // ---------- Trusted contacts ----------
+            SectionTitle("Trusted contacts")
+            SettingsCard(modifier = Modifier) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.People, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            when (state.contacts.size) {
+                                0 -> "Nobody added yet"
+                                else -> state.contacts.joinToString(", ") { it.displayName }
+                            },
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            if (state.contacts.isEmpty())
+                                "An escalation would have nowhere to go"
+                            else "${state.contacts.size} of ${SafetyRepository.MAX_CONTACTS} added",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
+                    }
+                    TextButton(onClick = onContactsClick) {
+                        Text(if (state.contacts.isEmpty()) "Add" else "Manage")
+                    }
+                }
+            }
+
+            // ---------- Check-in settings ----------
+            SectionTitle("Safety check-ins")
+            SettingsCard {
+                OutlinedTextField(
+                    value = nameDraft,
+                    onValueChange = { nameDraft = it },
+                    label = { Text("Your name in alerts") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Used as \"<name> has not answered a safety check-in\". Left blank, the " +
+                            "message says \"someone who added you as their trusted contact\".",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                )
+                if (nameDraft.trim() != state.settings.displayName) {
+                    Spacer(Modifier.height(8.dp))
+                    FilledTonalButton(onClick = { viewModel.setDisplayName(nameDraft) }) {
+                        Text("Save name")
+                    }
+                }
+            }
+
+            SettingsCard {
+                Text("Time to answer a check-in", style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(8.dp))
+                ChoiceChips(
+                    options = CheckInPolicy.TIMEOUT_CHOICES,
+                    selected = state.settings.checkInTimeoutMinutes,
+                    label = { "$it min" },
+                    onSelect = { v -> viewModel.update { it.copy(checkInTimeoutMinutes = v) } },
+                    hint = "How long you get before your contacts are alerted. Shorter is safer " +
+                            "but more likely to go off when you simply didn't see the phone."
+                )
+                Spacer(Modifier.height(12.dp))
+                SwitchRow(
+                    title = "Alert my contacts if I don't answer",
+                    subtitle = "Off means check-ins still appear and are recorded, but nobody " +
+                            "is ever contacted automatically.",
+                    checked = state.settings.escalationEnabled,
+                    onCheckedChange = { on -> viewModel.update { it.copy(escalationEnabled = on) } }
+                )
+                Spacer(Modifier.height(12.dp))
+                SwitchRow(
+                    title = "Include my location in alerts",
+                    subtitle = "Adds the last known position and a map link. Off, the message " +
+                            "says the location isn't available.",
+                    checked = state.settings.shareLocationInAlerts,
+                    onCheckedChange = { on ->
+                        viewModel.update { it.copy(shareLocationInAlerts = on) }
+                    }
+                )
+            }
+
+            // ---------- Try it ----------
+            SettingsCard {
+                Text("Try a check-in", style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Runs the real flow, labelled as a test the whole way through: a check-in " +
+                            "notification now, and if you ignore it, a test alert ready to send " +
+                            "after ${state.settings.checkInTimeoutMinutes} minutes. Your contacts " +
+                            "are told it's a test.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                )
+                Spacer(Modifier.height(12.dp))
+                FilledTonalButton(
+                    onClick = { viewModel.runTestCheckIn() },
+                    enabled = state.settings.masterEnabled && state.openSession == null
+                ) {
+                    Text(
+                        if (!state.settings.masterEnabled) "Turn Smart Safety on first"
+                        else if (state.openSession != null) "A check-in is already open"
+                        else "Run a test check-in"
+                    )
                 }
             }
 
@@ -223,6 +397,32 @@ fun SmartSafetyScreen(onBackClick: () -> Unit) {
                 }
             }
 
+            // ---------- History ----------
+            SectionTitle("Safety history")
+            SettingsCard {
+                if (state.events.isEmpty()) {
+                    Text(
+                        "Nothing yet. Check-ins, answers and alerts are recorded here, on this " +
+                                "phone only.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                } else {
+                    state.events.take(8).forEach { event ->
+                        EventRow(event)
+                    }
+                    if (state.events.size > 8) {
+                        Text(
+                            "+ ${state.events.size - 8} older",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = { viewModel.clearHistory() }) { Text("Clear history") }
+                }
+            }
+
             // ---------- Anti-theft, for context ----------
             SectionTitle("Anti-theft protection")
             SettingsCard {
@@ -241,6 +441,30 @@ fun SmartSafetyScreen(onBackClick: () -> Unit) {
 
             Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+@Composable
+private fun EventRow(event: SafetyEvent) {
+    Column(Modifier.padding(vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                event.escalationLevel?.label ?: event.level,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                SafetyLocation.formatTime(event.at),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            )
+        }
+        Text(
+            event.detail,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+        )
     }
 }
 

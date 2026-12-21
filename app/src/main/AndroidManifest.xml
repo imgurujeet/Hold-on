@@ -94,6 +94,19 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <!-- Hands a composed alert to the user's messaging app. No SEND_SMS:
+             the user presses send. See SendAlertActivity for the trade-off. -->
+        <activity
+            android:name=".safety.SendAlertActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <receiver
+            android:name=".safety.CheckInReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".safety.SafetyBootReceiver"
             android:exported="false">
