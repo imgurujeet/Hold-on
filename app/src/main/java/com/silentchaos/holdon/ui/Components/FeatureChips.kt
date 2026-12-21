@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -144,15 +145,19 @@ private fun FeatureChip(
         label = "chipContent"
     )
 
+    // A rounded square, not a pill: it echoes the rows and tiles below it, and
+    // the row reads as a set of panels rather than a strip of tags.
+    val shape = RoundedCornerShape(16.dp)
+
     Row(
         modifier = modifier
-            .clip(CircleShape)
+            .clip(shape)
             .background(background)
             .then(
                 if (selected) Modifier
                 else Modifier.border(
                     BorderStroke(1.dp, scheme.outline.copy(alpha = 0.25f)),
-                    CircleShape
+                    shape
                 )
             )
             .clickable(onClick = onClick)
