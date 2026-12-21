@@ -159,8 +159,12 @@ class SecurityEngineService : Service() {
             MODE_PICKPOCKET -> {
 
                 if (isDeviceCharging()) {
+                    // Nothing to monitor while plugged in. Leave no half-started
+                    // service behind: drop the notification *and* stop.
                     isEngineRunning = false
+                    SecurityEngine.onServiceRunning(false)
                     stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
                     return
                 }
 
@@ -186,7 +190,9 @@ class SecurityEngineService : Service() {
                 // Disable feature if no accelerometer
                 if (pickPocketDetection?.hasAccelerometer == false) {
                     isEngineRunning = false
+                    SecurityEngine.onServiceRunning(false)
                     stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
                     return
                 }
 
@@ -195,6 +201,7 @@ class SecurityEngineService : Service() {
             }
         }
 
+        SecurityEngine.onServiceRunning(true)
         saveSession()
         val fromSchedule = currentSource == SOURCE_SCHEDULE
         val fromAuto = currentSource == SOURCE_AUTO
@@ -213,6 +220,7 @@ class SecurityEngineService : Service() {
 
         if (!isEngineRunning) return
         isEngineRunning = false
+        SecurityEngine.onServiceRunning(false)
 
         chargerDetection.stop()
         pickPocketDetection?.stop()
@@ -261,6 +269,7 @@ class SecurityEngineService : Service() {
             pickPocketDetection?.stop()
             SecurityEngine.stopMonitoring()
         }
+        SecurityEngine.onServiceRunning(false)
         // serviceScope is intentionally not cancelled: the short DataStore
         // write launched by stopEngine() must finish after stopSelf().
 

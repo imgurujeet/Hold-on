@@ -27,11 +27,6 @@ class AlertController(
 
     fun startAlert(type: AlertType) {
 
-        if (SecurityEngine.state.value is SecurityState.Alert) {
-            // Already alerting, don't start again
-        }
-
-
         scope.launch {
 
             val soundResId = preferences.alarmSound.first()

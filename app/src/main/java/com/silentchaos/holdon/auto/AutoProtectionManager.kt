@@ -103,7 +103,9 @@ object AutoProtectionManager {
         val learning = repo.currentLearning()
         val now = System.currentTimeMillis()
         val engineState = SecurityEngine.state.value
-        val running = engineState !is SecurityState.Idle
+        // Ask the service, don't infer from the alert state: the state goes Idle
+        // the moment a user authenticates, while the service is still running.
+        val running = SecurityEngine.isRunning.value
         val armedByAuto = runtime.sessionActive && running
         val interval = settings.interval.millis
 

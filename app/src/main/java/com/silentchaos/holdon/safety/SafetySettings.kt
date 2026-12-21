@@ -1,0 +1,91 @@
+package com.silentchaos.holdon.safety
+
+/**
+ * Smart Safety configuration. Everything the user has chosen, nothing derived.
+ *
+ * Deliberately separate from [com.silentchaos.holdon.auto.AutoSettings] and the
+ * schedule settings: Smart Safety is a different product surface with a
+ * different consent story, and mixing them would make one screen's reset wipe
+ * the other's choices.
+ */
+data class SafetySettings(
+    /** The master switch. Nothing in Smart Safety runs while this is false. */
+    val masterEnabled: Boolean = false,
+
+    /** True once the user has finished (or deliberately skipped through) setup. */
+    val setupComplete: Boolean = false,
+
+    /**
+     * Shown in messages to trusted contacts ("<name> has not completed a safety
+     * check"). Optional: blank means the message says "your contact" instead of
+     * inventing a name.
+     */
+    val displayName: String = "",
+
+    /**
+     * Keep monitoring running even on phones that restrict background work.
+     * Surfaced as a warning rather than silently assumed.
+     */
+    val keepAliveRequested: Boolean = true
+)
+
+/** How a single part of the protection chain is doing. */
+enum class HealthStatus(val label: String) {
+    READY("Ready"),
+    LIMITED("Limited"),
+    PERMISSION_REQUIRED("Permission required"),
+    OFFLINE("Offline"),
+    NOT_CONFIGURED("Not configured");
+
+    /** True when this status means protection genuinely cannot do its job. */
+    val isBlocking: Boolean
+        get() = this == PERMISSION_REQUIRED || this == NOT_CONFIGURED || this == OFFLINE
+}
+
+/**
+ * The things Protection Health reports on.
+ *
+ * [critical] marks the ones without which Smart Safety cannot deliver its
+ * promise. The overall status can never be READY while a critical area is
+ * blocking — that rule lives in [ProtectionHealth.evaluate] and is unit-tested,
+ * because "says READY when it isn't" is the one failure that would matter in a
+ * real emergency.
+ */
+enum class HealthArea(val title: String, val critical: Boolean) {
+    MASTER_SWITCH("Smart Safety", critical = true),
+    LOCATION("Location access", critical = true),
+    BACKGROUND_LOCATION("Background location", critical = false),
+    LOCATION_SERVICES("Device location", critical = true),
+    NOTIFICATIONS("Notifications", critical = true),
+    BATTERY("Battery optimisation", critical = false),
+    TRUSTED_CONTACTS("Trusted contacts", critical = true),
+    MESSAGING("Emergency messaging", critical = true),
+    MONITORING("Monitoring service", critical = true),
+    LAST_ACTIVITY("Last check", critical = false)
+}
+
+/** One line on the Protection Health screen. */
+data class HealthItem(
+    val area: HealthArea,
+    val status: HealthStatus,
+    val detail: String,
+    /** What the user can do about it, or null when there's nothing to fix. */
+    val fix: String? = null
+)
+
+data class HealthReport(
+    val overall: HealthStatus,
+    val items: List<HealthItem>
+) {
+    /** Critical problems only: the ones that keep [overall] away from READY. */
+    val blocking: List<HealthItem> get() = items.filter { it.area.critical && it.status.isBlocking }
+
+    val summary: String
+        get() = when (overall) {
+            HealthStatus.READY -> "Smart Safety is ready"
+            HealthStatus.LIMITED -> "Working, with limits"
+            HealthStatus.PERMISSION_REQUIRED -> "Needs a permission to work"
+            HealthStatus.OFFLINE -> "Can't reach anyone right now"
+            HealthStatus.NOT_CONFIGURED -> "Not set up yet"
+        }
+}

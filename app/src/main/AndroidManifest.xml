@@ -27,6 +27,14 @@
         android:maxSdkVersion="28" />
     <!-- Auto protection: "pause while on Wi-Fi" (connection type only, no network names) -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Smart Safety: safe places, journeys and sharing where you are in an
+         emergency. Background location is requested separately, and only when a
+         feature that needs it with the app closed is switched on. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.hardware.fingerprint" android:required="false"/>
 
@@ -77,6 +85,23 @@
             android:name=".engine.SecurityEngineService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Smart Safety's own service. Typed `location`, which (unlike the
+             anti-theft service's `mediaPlayback`) may legally use location and
+             may be started from a BOOT_COMPLETED receiver. -->
+        <service
+            android:name=".safety.SafetyMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <receiver
+            android:name=".safety.SafetyBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".schedule.ScheduleReceiver"

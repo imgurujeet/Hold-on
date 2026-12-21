@@ -19,3 +19,5 @@ data object Schedule : NavKey
 @Serializable
 data object AutoProtection : NavKey
 
+@Serializable
+data object SmartSafety : NavKey

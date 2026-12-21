@@ -42,6 +42,7 @@ import com.silentchaos.holdon.ui.Components.TopBarSettingScreen
 import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.silentchaos.holdon.ui.viewmodel.SettingsViewModel
+import com.silentchaos.holdon.safety.SafetyRepository
 import com.silentchaos.holdon.schedule.ScheduleRepository
 import com.silentchaos.holdon.auto.AutoRepository
 import androidx.compose.material.icons.filled.Groups
@@ -52,6 +53,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -98,7 +100,8 @@ private fun SettingsNavCard(
 fun SettingScreen(
     onBackClick :() -> Unit,
     onScheduleClick: () -> Unit,
-    onAutoProtectionClick: () -> Unit
+    onAutoProtectionClick: () -> Unit,
+    onSmartSafetyClick: () -> Unit
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -123,6 +126,13 @@ fun SettingScreen(
         autoSettings == null -> ""
         autoSettings?.enabled == true -> "On · turns on in crowded places"
         else -> "Off · turn on protection in crowds (Beta)"
+    }
+    val safetySettings by remember { SafetyRepository(context).settings }
+        .collectAsState(initial = null)
+    val safetyStatus = when {
+        safetySettings == null -> ""
+        safetySettings?.masterEnabled == true -> "On · night walks, journeys and trusted contacts"
+        else -> "Off · personal safety for journeys and nights out"
     }
     var showFeedbackDialog by remember { mutableStateOf(false) }
 
@@ -177,6 +187,20 @@ fun SettingScreen(
                    subtitle = autoStatus,
                    icon = Icons.Default.Groups,
                    onClick = onAutoProtectionClick
+               )
+
+                Spacer(modifier = Modifier.height(16.dp))
+               Text(
+                   text = "Personal safety",
+                   style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                   color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+               )
+                Spacer(modifier = Modifier.height(8.dp))
+               SettingsNavCard(
+                   title = "Smart Safety",
+                   subtitle = safetyStatus,
+                   icon = Icons.Default.Shield,
+                   onClick = onSmartSafetyClick
                )
 
                 Spacer(modifier = Modifier.height(16.dp))

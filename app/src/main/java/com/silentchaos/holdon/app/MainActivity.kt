@@ -11,6 +11,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.silentchaos.holdon.schedule.ScheduleManager
 import com.silentchaos.holdon.auto.AutoProtectionManager
+import com.silentchaos.holdon.safety.SmartSafetyController
 import kotlinx.coroutines.launch
 import com.silentchaos.holdon.ui.navigation.AppNavigation
 import com.silentchaos.holdon.ui.theme.HoldOnTheme
@@ -23,6 +24,7 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             ScheduleManager.reschedule(applicationContext)
             AutoProtectionManager.sync(applicationContext)
+            SmartSafetyController.sync(applicationContext)
         }
         setContent {
             enableEdgeToEdge()

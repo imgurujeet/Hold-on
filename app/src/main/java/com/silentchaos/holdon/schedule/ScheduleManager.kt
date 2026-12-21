@@ -64,7 +64,7 @@ object ScheduleManager {
         val settings = repo.current()
         val window = settings.activeWindow(ZonedDateTime.now())
         val state = SecurityEngine.state.value
-        val running = state !is SecurityState.Idle
+        val running = SecurityEngine.isRunning.value
 
         if (window != null) {
             // Respect anything already running (manual pickpocket or charger mode)
@@ -103,7 +103,7 @@ object ScheduleManager {
 
         if (!offerResume) return
         val window = settings.activeWindow(ZonedDateTime.now()) ?: return
-        if (SecurityEngine.state.value is SecurityState.Idle) {
+        if (!SecurityEngine.isRunning.value) {
             ScheduleNotifier.showTapToStart(appContext, window)
         }
     }

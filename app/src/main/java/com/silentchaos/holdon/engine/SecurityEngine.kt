@@ -23,6 +23,24 @@ object SecurityEngine {
     private val _mode = MutableStateFlow(ProtectionModeUI.CHARGER)
     val mode: StateFlow<ProtectionModeUI> = _mode
 
+    /**
+     * Whether [SecurityEngineService] is actually in the foreground with its
+     * detection registered.
+     *
+     * [state] is about *alerting*, and it drops back to [SecurityState.Idle] as
+     * soon as the user authenticates — so asking "state != Idle" was never a
+     * reliable way to know whether protection is on. Schedules, auto protection
+     * and Protection Health all need the real answer, and only the service can
+     * give it, so the service owns this flag.
+     */
+    private val _isRunning = MutableStateFlow(false)
+    val isRunning: StateFlow<Boolean> = _isRunning
+
+    /** Called by [SecurityEngineService] only. */
+    fun onServiceRunning(running: Boolean) {
+        _isRunning.value = running
+    }
+
     // -----------------------------
     // PickPocket Config
     // -----------------------------
