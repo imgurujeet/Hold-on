@@ -33,6 +33,13 @@ import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Train
 import androidx.compose.material.icons.filled.Woman
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.silentchaos.holdon.safety.CountryLocator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -77,8 +84,21 @@ fun HelplineScreen(onBackClick: () -> Unit) {
     val context = LocalContext.current
     var region by remember { mutableStateOf<String?>(null) }
 
+    // The network the phone is registered on, which is the only source that
+    // moves with the person when they travel. No permission, no connection.
+    val detected = remember { CountryLocator.current(context) }
+    var chosenIso by rememberSaveable { mutableStateOf(detected) }
+    var showPicker by remember { mutableStateOf(false) }
+
+    val country = Helplines.forCountry(chosenIso)
+    val lines = Helplines.allFor(country)
+
     // Best effort, in the background, and nothing waits for it.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(chosenIso) {
+        if (chosenIso != detected) {
+            region = null
+            return@LaunchedEffect
+        }
         val fix = SafetyLocation.lastKnown(context) ?: return@LaunchedEffect
         region = RegionLocator.stateFor(context, fix.latitude, fix.longitude)
     }
@@ -122,39 +142,80 @@ fun HelplineScreen(onBackClick: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
 
-            Text(
-                text = Helplines.heading(region),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showPicker = true }
+                    .padding(vertical = 4.dp)
+            ) {
+                Icon(
+                    Icons.Default.Public,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    text = Helplines.heading(country, region),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "Change",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
 
             // One number, as big as the screen allows. Remembering one under
             // stress is realistic; remembering nine is not.
-            PrimaryCall(onClick = { dial(Helplines.PRIMARY.number) })
+            PrimaryCall(
+                number = country.primary.number,
+                detail = country.primary.detail,
+                onClick = { dial(country.primary.number) }
+            )
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                maxItemsInEachRow = 3,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Helplines.INDIA.forEach { line ->
-                    HelpTile(
-                        icon = iconFor(line.id),
-                        label = line.label,
-                        number = line.number,
-                        caution = !line.sameEverywhere,
-                        modifier = Modifier.weight(1f),
-                        onClick = { dial(line.number) }
-                    )
+            if (!country.verified) {
+                // Say it plainly rather than let a fallback read as local.
+                Text(
+                    text = "HoldOn doesn't carry this country's own numbers. 112 is part of " +
+                            "the GSM standard, so phones dial it even when locked and most " +
+                            "networks pass it to local emergency services — but it isn't " +
+                            "guaranteed everywhere. Check the worldwide list below.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            if (country.others.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    maxItemsInEachRow = 3,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    country.others.forEach { line ->
+                        HelpTile(
+                            icon = iconFor(line.id, line.category),
+                            label = line.label,
+                            number = line.number,
+                            caution = !line.sameEverywhere,
+                            modifier = Modifier.weight(1f),
+                            onClick = { dial(line.number) }
+                        )
+                    }
                 }
             }
 
-            Text(
-                text = "A dot means the number isn't the same in every state. 112 always is.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (lines.any { !it.sameEverywhere }) {
+                Text(
+                    text = "A dot means that number isn't the same everywhere in the country.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             Spacer(Modifier.height(4.dp))
 
@@ -197,9 +258,12 @@ fun HelplineScreen(onBackClick: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(Helplines.OFFICIAL_DIRECTORY))
-                        )
+                        val url = if (country.iso == "in") {
+                            Helplines.INDIA_DIRECTORY
+                        } else {
+                            Helplines.WORLD_DIRECTORY
+                        }
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     }
                     .padding(vertical = 8.dp)
             ) {
@@ -210,7 +274,11 @@ fun HelplineScreen(onBackClick: () -> Unit) {
                 )
                 Spacer(Modifier.size(12.dp))
                 Text(
-                    "Your state's own helplines — the government directory",
+                    if (country.iso == "in") {
+                        "Your state's own helplines — the government directory"
+                    } else {
+                        "Emergency numbers for every country"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -219,10 +287,21 @@ fun HelplineScreen(onBackClick: () -> Unit) {
             Spacer(Modifier.height(24.dp))
         }
     }
+
+    if (showPicker) {
+        CountryPicker(
+            current = country.iso,
+            onPick = {
+                chosenIso = it
+                showPicker = false
+            },
+            onDismiss = { showPicker = false }
+        )
+    }
 }
 
 @Composable
-private fun PrimaryCall(onClick: () -> Unit) {
+private fun PrimaryCall(number: String, detail: String, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -241,14 +320,14 @@ private fun PrimaryCall(onClick: () -> Unit) {
         Spacer(Modifier.size(16.dp))
         Column {
             Text(
-                "112",
+                number,
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
             Text(
-                "Police, fire, ambulance",
-                style = MaterialTheme.typography.bodyMedium,
+                detail,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
         }
@@ -309,14 +388,75 @@ private fun HelpTile(
     }
 }
 
-private fun iconFor(id: String): ImageVector = when (id) {
+private fun iconFor(id: String, category: Helplines.Category): ImageVector = when (id) {
     "women" -> Icons.Default.Woman
     "child" -> Icons.Default.ChildCare
-    "police" -> Icons.Default.LocalPolice
+    "police", "nonurgent" -> Icons.Default.LocalPolice
     "fire" -> Icons.Default.LocalFireDepartment
-    "ambulance" -> Icons.Default.MedicalServices
+    "ambulance", "nhs" -> Icons.Default.MedicalServices
     "cyber" -> Icons.Default.CreditCard
     "rail" -> Icons.Default.Train
     "road" -> Icons.Default.DirectionsCar
-    else -> Icons.AutoMirrored.Filled.DirectionsRun
+    "crisis", "samaritans" -> Icons.Default.Favorite
+    "112", "911" -> Icons.Default.Call
+    else -> when (category) {
+        Helplines.Category.MEDICAL -> Icons.Default.LocalHospital
+        Helplines.Category.MENTAL -> Icons.Default.Favorite
+        Helplines.Category.TRAVEL -> Icons.Default.DirectionsCar
+        else -> Icons.Default.Call
+    }
+}
+
+/**
+ * For when the phone guesses wrong, or has no network to guess with.
+ *
+ * A traveller who has just landed, or is holding a phone with no SIM, must be
+ * able to say where they are rather than argue with a wrong heading.
+ */
+@Composable
+private fun CountryPicker(
+    current: String,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Where are you?") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Helplines.knownCountries().forEach { option ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onPick(option.iso) }
+                            .padding(vertical = 12.dp)
+                    ) {
+                        Text(
+                            option.name.replaceFirstChar { it.uppercase() },
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f),
+                            color = if (option.iso == current) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                        Text(
+                            option.primary.number,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
 }

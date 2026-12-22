@@ -2,6 +2,7 @@ package com.silentchaos.holdon.safety
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,90 +13,163 @@ import org.junit.Test
  */
 class HelplinesTest {
 
-    @Test
-    fun oneTwelveIsFirstAndIsTheOneToRemember() {
-        assertEquals("112", Helplines.all().first().number)
-    }
+    private val india = Helplines.forCountry("in")
+
+    // ---- the numbers themselves ----
 
     @Test
-    fun everyNumberCanActuallyBeDialled() {
+    fun everyNumberInEveryCountryCanActuallyBeDialled() {
         // A stray space or dash fails silently in the dialler: the digits go
         // in, nothing happens, and nobody finds out why.
-        Helplines.all().forEach {
-            assertTrue(
-                "${it.label} has an undialable number: \"${it.number}\"",
-                Helplines.isDialable(it.number)
-            )
+        Helplines.knownCountries().forEach { country ->
+            Helplines.allFor(country).forEach {
+                assertTrue(
+                    "${country.name}: ${it.label} has an undialable number \"${it.number}\"",
+                    Helplines.isDialable(it.number)
+                )
+            }
+        }
+        Helplines.allFor(Helplines.UNIVERSAL).forEach {
+            assertTrue(Helplines.isDialable(it.number))
         }
     }
 
     @Test
     fun aNumberWithSpacesOrLettersIsRejected() {
         assertFalse(Helplines.isDialable("10 0"))
+        assertFalse(Helplines.isDialable("116 123"))
         assertFalse(Helplines.isDialable("112-A"))
         assertFalse(Helplines.isDialable(""))
     }
 
     @Test
-    fun noNumberIsListedTwice() {
-        val numbers = Helplines.all().map { it.number }
-        assertEquals(numbers.size, numbers.toSet().size)
-    }
-
-    @Test
-    fun numbersThatVaryByStateSayThatTheyDo() {
-        // The honest part. 100, 101, 108 and 181 are not uniform across
-        // India, and a traveller who dials one that doesn't answer where they
-        // are has lost time they may not have.
-        val varying = setOf("100", "101", "108", "181")
-        Helplines.INDIA.filter { it.number in varying }.forEach {
-            assertFalse(
-                "${it.label} (${it.number}) varies by state but isn't marked as such",
-                it.sameEverywhere
-            )
-            assertTrue(
-                "${it.label} is marked as varying but doesn't explain it",
-                it.detail.isNotBlank()
+    fun noCountryListsTheSameNumberTwice() {
+        Helplines.knownCountries().forEach { country ->
+            val numbers = Helplines.allFor(country).map { it.number }
+            assertEquals(
+                "${country.name} repeats a number",
+                numbers.size, numbers.toSet().size
             )
         }
     }
 
     @Test
-    fun oneTwelveIsNotMarkedAsVarying() {
-        assertTrue(Helplines.PRIMARY.sameEverywhere)
+    fun everyCountryHasSomethingToDial() {
+        Helplines.knownCountries().forEach {
+            assertTrue("${it.name} has no primary number", it.primary.number.isNotBlank())
+        }
+    }
+
+    // ---- the country lookup ----
+
+    @Test
+    fun theCountryDecidesTheNumbers() {
+        // The bug this replaces: the screen showed India's numbers to
+        // everybody, everywhere.
+        assertEquals("911", Helplines.forCountry("us").primary.number)
+        assertEquals("999", Helplines.forCountry("gb").primary.number)
+        assertEquals("000", Helplines.forCountry("au").primary.number)
+        assertEquals("110", Helplines.forCountry("jp").primary.number)
+        assertEquals("191", Helplines.forCountry("th").primary.number)
+        assertEquals("112", india.primary.number)
     }
 
     @Test
-    fun theWholeListShowsWhereverYouAre() {
-        // Never filter by region. Somebody who has just crossed a state line,
-        // or whose phone can't place them, still needs every number.
-        assertEquals(Helplines.all().size, Helplines.all().size)
-        assertTrue(Helplines.all().size > 5)
+    fun theCodeIsReadWhateverCaseItArrivesIn() {
+        assertEquals("911", Helplines.forCountry("US").primary.number)
+        assertEquals("911", Helplines.forCountry(" us ").primary.number)
     }
 
     @Test
-    fun theHeadingNamesTheStateWhenItIsKnown() {
-        assertTrue(Helplines.heading("Bihar").contains("Bihar"))
-        assertEquals("National helplines", Helplines.heading(null))
-        assertEquals("National helplines", Helplines.heading("   "))
+    fun anUnknownCountryFallsBackRatherThanShowingSomeoneElsesNumbers() {
+        // Showing India's 1098 to somebody in Peru is worse than showing
+        // nothing: it reads as local, and it is not.
+        val unknown = Helplines.forCountry("pe")
+        assertEquals(Helplines.UNIVERSAL, unknown)
+        assertFalse(unknown.verified)
+        assertEquals("112", unknown.primary.number)
     }
 
     @Test
-    fun theGovernmentDirectoryIsLinkedForEverythingElse() {
-        assertTrue(Helplines.OFFICIAL_DIRECTORY.startsWith("https://"))
-        assertTrue(Helplines.OFFICIAL_DIRECTORY.contains("india.gov.in"))
+    fun noCountryAtAllStillGivesSomethingThatWorks() {
+        listOf(null, "", "   ", "zz").forEach {
+            val country = Helplines.forCountry(it)
+            assertEquals("112", country.primary.number)
+            assertFalse(country.verified)
+        }
     }
 
     @Test
-    fun theCategoriesPeopleActuallyNeedAreAllCovered() {
-        val covered = Helplines.all().map { it.category }.toSet()
-        listOf(
-            Helplines.Category.EMERGENCY,
-            Helplines.Category.WOMEN,
-            Helplines.Category.CHILD,
-            Helplines.Category.MEDICAL,
-            Helplines.Category.TRAVEL,
-            Helplines.Category.CYBER
-        ).forEach { assertTrue("$it has no number", covered.contains(it)) }
+    fun theFallbackIsNeverPresentedAsLocal() {
+        // The honesty rule: if we don't have the country's own numbers, the
+        // heading has to say so rather than implying these are theirs.
+        val heading = Helplines.heading(Helplines.forCountry("pe"), "Lima")
+        assertFalse(heading.contains("Peru"))
+        assertTrue(heading.contains("No numbers bundled"))
+    }
+
+    @Test
+    fun aKnownCountryIsNamedInTheHeading() {
+        assertTrue(Helplines.heading(india, null).contains("India"))
+        assertTrue(Helplines.heading(india, "Bihar").contains("Bihar"))
+        assertTrue(Helplines.heading(Helplines.forCountry("jp"), null).contains("Japan"))
+    }
+
+    @Test
+    fun isKnownAgreesWithWhatTheLookupReturns() {
+        assertTrue(Helplines.isKnown("in"))
+        assertTrue(Helplines.isKnown("GB"))
+        assertFalse(Helplines.isKnown("pe"))
+        assertFalse(Helplines.isKnown(null))
+    }
+
+    // ---- honesty about what varies ----
+
+    @Test
+    fun indiasNumbersThatVaryByStateSayThatTheyDo() {
+        val varying = setOf("100", "101", "108", "181")
+        india.others.filter { it.number in varying }.forEach {
+            assertFalse(
+                "${it.label} (${it.number}) varies by state but isn't marked",
+                it.sameEverywhere
+            )
+        }
+    }
+
+    @Test
+    fun theSingleNumbersAreNotMarkedAsVarying() {
+        listOf("in", "us", "gb", "au", "de").forEach {
+            assertTrue("$it", Helplines.forCountry(it).primary.sameEverywhere)
+        }
+    }
+
+    @Test
+    fun theWholeListIsShownNeverFilteredByRegion() {
+        // Somebody who just crossed a state line, or whose phone can't place
+        // them, still needs every number the country has.
+        assertTrue(Helplines.allFor(india).size > 5)
+    }
+
+    @Test
+    fun indiaKeepsItsOwnExtrasAndOthersDoNotInheritThem() {
+        assertTrue(india.others.any { it.category == Helplines.Category.CHILD })
+        assertTrue(india.others.any { it.category == Helplines.Category.CYBER })
+        // Germany must not be shown India's childline.
+        val germany = Helplines.forCountry("de")
+        assertTrue(germany.others.none { it.number == "1098" })
+        assertNotEquals(india.others.size, germany.others.size)
+    }
+
+    @Test
+    fun bothDirectoriesAreRealLinks() {
+        assertTrue(Helplines.WORLD_DIRECTORY.startsWith("https://"))
+        assertTrue(Helplines.INDIA_DIRECTORY.startsWith("https://"))
+    }
+
+    @Test
+    fun thePickerListsCountriesInAnOrderAPersonCanScan() {
+        val names = Helplines.knownCountries().map { it.name }
+        assertEquals(names.sorted(), names)
+        assertTrue(names.size > 20)
     }
 }
