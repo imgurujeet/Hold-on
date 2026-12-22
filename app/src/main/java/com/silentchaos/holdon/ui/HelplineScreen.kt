@@ -40,6 +40,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.silentchaos.holdon.safety.CountryLocator
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
+import com.silentchaos.holdon.safety.HelplineFetcher
+import com.silentchaos.holdon.safety.HelplineLookup
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -92,6 +98,37 @@ fun HelplineScreen(onBackClick: () -> Unit) {
 
     val country = Helplines.forCountry(chosenIso)
     val lines = Helplines.allFor(country)
+
+    // For a country HoldOn doesn't carry, look the numbers up. Cached, so it
+    // keeps answering once the connection goes.
+    var lookup by remember { mutableStateOf<HelplineLookup.Result?>(null) }
+    var lookingUp by remember { mutableStateOf(false) }
+    var lookupNote by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun look(force: Boolean) {
+        if (chosenIso.isBlank() || lookingUp) return
+        lookingUp = true
+        lookupNote = null
+        scope.launch {
+            when (val outcome = HelplineFetcher.load(context, chosenIso, force)) {
+                is HelplineFetcher.Outcome.Found -> lookup = outcome.result
+                HelplineFetcher.Outcome.Offline ->
+                    lookupNote = "No connection. Nothing to look it up with yet."
+                HelplineFetcher.Outcome.Nothing ->
+                    lookupNote = "No numbers published for this country."
+                is HelplineFetcher.Outcome.Failed -> lookupNote = outcome.because
+            }
+            lookingUp = false
+        }
+    }
+
+    LaunchedEffect(chosenIso, country.verified) {
+        lookup = null
+        lookupNote = null
+        // Only for a country we don't carry. Never second-guess a bundled one.
+        if (!country.verified && chosenIso.isNotBlank()) look(force = false)
+    }
 
     // Best effort, in the background, and nothing waits for it.
     LaunchedEffect(chosenIso) {
@@ -180,12 +217,19 @@ fun HelplineScreen(onBackClick: () -> Unit) {
             if (!country.verified) {
                 // Say it plainly rather than let a fallback read as local.
                 Text(
-                    text = "HoldOn doesn't carry this country's own numbers. 112 is part of " +
-                            "the GSM standard, so phones dial it even when locked and most " +
-                            "networks pass it to local emergency services — but it isn't " +
-                            "guaranteed everywhere. Check the worldwide list below.",
+                    text = "112 is part of the GSM standard, so phones dial it even when " +
+                            "locked and most networks pass it to local emergency services — " +
+                            "but it isn't guaranteed everywhere.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
+                )
+
+                LookedUpNumbers(
+                    lookup = lookup,
+                    busy = lookingUp,
+                    note = lookupNote,
+                    onRetry = { look(force = true) },
+                    onDial = ::dial
                 )
             }
 
@@ -405,6 +449,111 @@ private fun iconFor(id: String, category: Helplines.Category): ImageVector = whe
         Helplines.Category.TRAVEL -> Icons.Default.DirectionsCar
         else -> Icons.Default.Call
     }
+}
+
+/**
+ * Numbers fetched for a country HoldOn doesn't bundle.
+ *
+ * Kept visibly apart from the numbers above, and dated, because the source is
+ * community-maintained. Somebody deciding whether to trust a number in an
+ * emergency is owed where it came from and when, not a confident-looking tile
+ * that hides both.
+ */
+@Composable
+private fun LookedUpNumbers(
+    lookup: HelplineLookup.Result?,
+    busy: Boolean,
+    note: String?,
+    onRetry: () -> Unit,
+    onDial: (String) -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        when {
+            busy && lookup == null -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text(
+                    "Looking up local numbers…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            lookup != null -> {
+                Text(
+                    text = if (lookup.countryName.isNotBlank()) {
+                        "Local numbers for ${lookup.countryName}"
+                    } else {
+                        "Local numbers found"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    maxItemsInEachRow = 3,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    lookup.lines.forEach { line ->
+                        HelpTile(
+                            icon = iconForService(line.services),
+                            label = line.label,
+                            number = line.number,
+                            // Looked up, so flagged: it is not a number we
+                            // checked against a government source.
+                            caution = true,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onDial(line.number) }
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Looked up from Wikidata, which anyone can edit. " +
+                                "Worth confirming locally if you have a moment.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onRetry, enabled = !busy) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Look up again")
+                    }
+                }
+            }
+
+            else -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = note ?: "No local numbers yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onRetry, enabled = !busy) { Text("Try again") }
+            }
+        }
+    }
+}
+
+private fun iconForService(services: List<String>): ImageVector = when {
+    services.size != 1 -> Icons.Default.Call
+    services.first() == "Police" -> Icons.Default.LocalPolice
+    services.first() == "Fire" -> Icons.Default.LocalFireDepartment
+    services.first() == "Ambulance" -> Icons.Default.MedicalServices
+    else -> Icons.Default.Call
 }
 
 /**

@@ -33,6 +33,9 @@ class SafetyRepository(context: Context) {
         /** Enough for home, work and one more. A long list is a map, not a setting. */
         const val MAX_SAFE_PLACES = 5
 
+        /** A few countries' worth of cached lookups is plenty for one trip. */
+        const val MAX_LOOKUPS = 5
+
         private val MASTER = booleanPreferencesKey("master_enabled")
         private val SETUP_DONE = booleanPreferencesKey("setup_complete")
         private val DISPLAY_NAME = stringPreferencesKey("display_name")
@@ -67,6 +70,7 @@ class SafetyRepository(context: Context) {
 
         /** An alert composed but not yet carried off the phone. */
         private val PENDING_ALERT = stringPreferencesKey("pending_alert")
+        private val LOOKED_UP_HELPLINES = stringPreferencesKey("looked_up_helplines")
 
         /** When Night Guardian last raised a check-in, so it can space them out. */
         private val GUARDIAN_LAST_ASK = longPreferencesKey("guardian_last_ask_at")
@@ -190,6 +194,31 @@ class SafetyRepository(context: Context) {
         store.edit { p ->
             val existing = p.readPendingAlert() ?: return@edit
             p[PENDING_ALERT] = json.encodeToString(existing.copy(handedOffAt = at))
+        }
+    }
+
+    // Helpline lookups for countries HoldOn doesn't carry. Cached so the
+    // screen still answers on the flight home with no signal, and kept out of
+    // SafetySettings because it is downloaded data, not a setting of theirs.
+    private fun Preferences.readLookups(): List<HelplineLookup.Result> =
+        this[LOOKED_UP_HELPLINES]?.let { raw ->
+            runCatching {
+                json.decodeFromString<List<HelplineLookup.Result>>(raw)
+            }.getOrNull()
+        } ?: emptyList()
+
+    val lookedUpHelplines: Flow<List<HelplineLookup.Result>> =
+        store.data.map { it.readLookups() }
+
+    suspend fun helplineLookupFor(iso: String): HelplineLookup.Result? =
+        lookedUpHelplines.first().firstOrNull { it.iso.equals(iso, ignoreCase = true) }
+
+    suspend fun saveHelplineLookup(result: HelplineLookup.Result) {
+        store.edit { prefs ->
+            val others = prefs.readLookups()
+                .filterNot { it.iso.equals(result.iso, ignoreCase = true) }
+                .takeLast(MAX_LOOKUPS - 1)
+            prefs[LOOKED_UP_HELPLINES] = json.encodeToString(others + result)
         }
     }
 
