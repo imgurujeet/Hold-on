@@ -75,6 +75,7 @@ dependencies {
     implementation(libs.androidx.fragment.ktx)
     implementation (libs.androidx.appcompat)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.maplibre.android)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.datastore.preferences)

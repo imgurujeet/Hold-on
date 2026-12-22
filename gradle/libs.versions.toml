@@ -1,4 +1,5 @@
 [versions]
+maplibre = "11.11.0"
 activityComposeVersion = "1.12.4"
 agp = "8.13.2"
 appcompat = "1.7.1"
@@ -53,6 +54,10 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 material-icons-extended = { module = "org.jetbrains.compose.material:material-icons-extended", version.ref = "material-icons-extended" }
 
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
+
+# The map. OpenStreetMap data through OpenFreeMap's public tiles: no API key,
+# no registration, no request limit, and commercial use allowed.
+maplibre-android = { module = "org.maplibre.gl:android-sdk", version.ref = "maplibre" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

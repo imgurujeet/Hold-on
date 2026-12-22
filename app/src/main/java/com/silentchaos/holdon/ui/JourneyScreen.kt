@@ -19,6 +19,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -82,6 +84,33 @@ fun JourneyScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // The way you actually walked last time, drawn. It explains the
+            // deviation warnings better than any sentence could: this is the
+            // line HoldOn is measuring you against.
+            val drawn = state.journey?.destinationPlaceId?.let(state::routeTo)
+                ?: state.routes.firstOrNull { it.isUsable }
+            if (drawn != null || state.places.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RouteMap(
+                        route = drawn,
+                        places = state.places,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                    )
+                    Text(
+                        text = if (drawn != null) {
+                            "Your usual way, as you walked it. © OpenStreetMap contributors"
+                        } else {
+                            "Your safe places. © OpenStreetMap contributors"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             if (state.walking) {
                 WalkingNow(
                     label = state.journey?.label.orEmpty(),
