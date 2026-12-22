@@ -49,7 +49,8 @@ fun HomeScreen(
     onAutoProtectionClick: () -> Unit,
     onSmartSafetyClick: () -> Unit,
     onNightGuardianClick: () -> Unit,
-    onJourneyClick: () -> Unit
+    onJourneyClick: () -> Unit,
+    onHelplineClick: () -> Unit
 ) {
 
     val configuration = LocalConfiguration.current
@@ -129,6 +130,7 @@ fun HomeScreen(
             TopBar(
                 onInfoClick = onInfoClick,
                 onSettingClick = onSettingClick,
+                onHelplineClick = onHelplineClick,
                 screenWidth = screenWidth,
                 screenHeight = screenHeight,
                 centerContent = {

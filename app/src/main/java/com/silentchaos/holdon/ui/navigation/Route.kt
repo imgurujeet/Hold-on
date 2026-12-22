@@ -30,3 +30,6 @@ data object NightGuardian : NavKey
 
 @Serializable
 data object Journey : NavKey
+
+@Serializable
+data object Helpline : NavKey

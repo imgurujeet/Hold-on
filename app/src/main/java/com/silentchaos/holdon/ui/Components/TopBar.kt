@@ -1,6 +1,7 @@
 package com.silentchaos.holdon.ui.Components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,7 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun TopBar(onInfoClick : () -> Unit,onSettingClick : () -> Unit, screenWidth: Int,
+fun TopBar(onInfoClick : () -> Unit,
+           onSettingClick : () -> Unit,
+           onHelplineClick : () -> Unit,
+           screenWidth: Int,
            screenHeight: Int,
            centerContent: @Composable () -> Unit
 
@@ -48,19 +53,6 @@ fun TopBar(onInfoClick : () -> Unit,onSettingClick : () -> Unit, screenWidth: In
                 ),
             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
 
-        Icon(
-            imageVector =Icons.Default.Settings,
-            contentDescription = "Settings Icon",
-            modifier = Modifier
-                .width(screenWidth.dp * 0.05f)
-                .height(screenHeight.dp * 0.05f)
-                .align(Alignment.CenterEnd)
-                .clickable(
-                    onClick = { onSettingClick() }
-                ),
-            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-        )
-
         // Center toggle
         Box(
             modifier = Modifier.align(Alignment.Center)
@@ -68,16 +60,34 @@ fun TopBar(onInfoClick : () -> Unit,onSettingClick : () -> Unit, screenWidth: In
             centerContent()
         }
 
-        Icon(
-            imageVector = Icons.Default.Settings,
-            contentDescription = "Settings",
-            modifier = Modifier
-                .width(screenWidth.dp * 0.05f)
-                .height(screenHeight.dp * 0.05f)
-                .align(Alignment.CenterEnd)
-                .clickable { onSettingClick() },
-            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.align(Alignment.CenterEnd)
+        ) {
+            // Emergency numbers, reachable from the first screen without
+            // reading anything. It is the one thing here somebody might need
+            // in a hurry in a place they don't know.
+            Icon(
+                imageVector = Icons.Default.SupportAgent,
+                contentDescription = "Helplines",
+                modifier = Modifier
+                    .width(screenWidth.dp * 0.05f)
+                    .height(screenHeight.dp * 0.05f)
+                    .clickable { onHelplineClick() },
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+            )
+
+            Icon(
+                imageVector = Icons.Default.Settings,
+                contentDescription = "Settings",
+                modifier = Modifier
+                    .width(screenWidth.dp * 0.05f)
+                    .height(screenHeight.dp * 0.05f)
+                    .clickable { onSettingClick() },
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+            )
+        }
     }
 }
 

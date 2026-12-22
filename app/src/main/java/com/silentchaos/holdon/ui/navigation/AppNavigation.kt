@@ -12,6 +12,7 @@ import com.silentchaos.holdon.ui.ScheduleScreen
 import com.silentchaos.holdon.ui.AutoProtectionScreen
 import com.silentchaos.holdon.ui.SettingScreen
 import com.silentchaos.holdon.ui.SmartSafetyScreen
+import com.silentchaos.holdon.ui.HelplineScreen
 import com.silentchaos.holdon.ui.JourneyScreen
 import com.silentchaos.holdon.ui.NightGuardianScreen
 import com.silentchaos.holdon.ui.TrustedContactsScreen
@@ -39,7 +40,8 @@ fun AppNavigation() {
                         onAutoProtectionClick = { backStack.add(AutoProtection) },
                         onSmartSafetyClick = { backStack.add(SmartSafety) },
                         onNightGuardianClick = { backStack.add(NightGuardian) },
-                        onJourneyClick = { backStack.add(Journey) }
+                        onJourneyClick = { backStack.add(Journey) },
+                        onHelplineClick = { backStack.add(Helpline) }
                     )
                 }
 
@@ -86,6 +88,16 @@ fun AppNavigation() {
                         onContactsClick = { backStack.add(TrustedContacts) },
                         onNightGuardianClick = { backStack.add(NightGuardian) },
                         onJourneyClick = { backStack.add(Journey) }
+                    )
+                }
+
+                Helpline -> NavEntry(key) {
+                    HelplineScreen(
+                        onBackClick = {
+                            if (backStack.size > 1) {
+                                backStack.removeAt(backStack.lastIndex)
+                            }
+                        }
                     )
                 }
 
