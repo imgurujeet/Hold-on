@@ -43,7 +43,19 @@ object RouteChoice {
         val id: String,
         val summary: String,
         val legs: List<Leg>,
-        val durationSeconds: Int
+        val durationSeconds: Int,
+        /**
+         * False for a route learned by walking it: a recorded GPS trail
+         * carries no road names.
+         *
+         * The distinction matters. "This road has no name" and "we never knew
+         * the road's name" look identical in the data and mean opposite
+         * things, and scoring the second as the first would mark every route
+         * a person actually walked as a dark alley.
+         */
+        val roadNamesKnown: Boolean = true,
+        /** Walks that went into a learned route. Zero for a routed suggestion. */
+        val timesWalked: Int = 0
     ) {
         val distanceMeters: Double get() = legs.sumOf { it.distanceMeters }
         val minutes: Int get() = (durationSeconds / 60.0).roundToInt()
@@ -125,19 +137,29 @@ object RouteChoice {
                 reasons += "The quickest way, ${candidate.minutes} min"
             }
 
-            // Named roads are the only proxy for "busy" that India's map data
-            // actually supports. It is weak, and it is labelled as weak.
-            val named = candidate.namedFraction
-            score += named * if (input.isNight) 30.0 else 15.0
-            when {
-                named >= 0.9 -> reasons += "Almost entirely on named roads"
-                named <= 0.5 -> reasons += "Half of it is on unnamed lanes"
+            // Walking it repeatedly is a stronger statement than walking it
+            // once. It is also the difference between a habit and a one-off,
+            // and the screen should not present the two as equal.
+            if (candidate.timesWalked > 1) {
+                score += minOf(candidate.timesWalked, 8) * 3.0
+                reasons += "Walked ${candidate.timesWalked} times"
             }
 
-            val lane = candidate.longestUnnamedMeters
-            if (lane >= LONG_UNNAMED_METERS) {
-                score -= if (input.isNight) 35.0 else 15.0
-                reasons += "One unnamed stretch of about ${lane.roundToInt()} m"
+            // Only when the road names are actually known. A recorded trail
+            // has none, and silence is not evidence of an alley.
+            if (candidate.roadNamesKnown) {
+                val named = candidate.namedFraction
+                score += named * if (input.isNight) 30.0 else 15.0
+                when {
+                    named >= 0.9 -> reasons += "Almost entirely on named roads"
+                    named <= 0.5 -> reasons += "Half of it is on unnamed lanes"
+                }
+
+                val lane = candidate.longestUnnamedMeters
+                if (lane >= LONG_UNNAMED_METERS) {
+                    score -= if (input.isNight) 35.0 else 15.0
+                    reasons += "One unnamed stretch of about ${lane.roundToInt()} m"
+                }
             }
 
             Ranked(candidate, score, reasons, known)

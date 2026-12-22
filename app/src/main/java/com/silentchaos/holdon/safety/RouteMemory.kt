@@ -71,6 +71,25 @@ object RouteMemory {
     /** Keep a handful. More than this is a map, not a memory. */
     const val MAX_ROUTES = 3
 
+    /**
+     * Different ways to the same place, kept side by side.
+     *
+     * Two is the number that matters: most people have a usual way and one
+     * alternative — the long way round that is lit, or the shortcut that
+     * isn't. Keeping more turns a comparison into a list nobody reads.
+     */
+    const val MAX_VARIANTS_PER_DESTINATION = 2
+
+    /**
+     * How much of a new walk must fall inside an old route's corridor for the
+     * two to count as the same way.
+     *
+     * Not 100%: the start and end wander, and a sampled trail is coarse. Not
+     * 50% either, or two genuinely different ways that share the first street
+     * would be merged and one of them lost.
+     */
+    const val SAME_WAY_FRACTION = 0.75
+
     /** Points closer together than this add nothing but storage. */
     const val THINNING_METERS = 60.0
 
@@ -134,6 +153,41 @@ object RouteMemory {
      * user cancelled halfway, is not a route anyone wants repeated back to
      * them as "your usual way".
      */
+    /**
+     * Is this new walk the same way as one already learned?
+     *
+     * Decides whether a walk strengthens a route or is a second route. Getting
+     * it wrong in one direction merges two real alternatives into a mush; in
+     * the other, it fills the list with near-duplicates of the same street.
+     */
+    /** How far the walk actually was, following the trail. */
+    fun lengthMeters(points: List<RoutePoint>): Double {
+        if (points.size < 2) return 0.0
+        return points.zipWithNext().sumOf { (a, b) ->
+            metresBetween(a.latitude, a.longitude, b.latitude, b.longitude)
+        }
+    }
+
+    /**
+     * How long this way usually takes, from the walk itself.
+     *
+     * Not an estimate from a speed model: it is the time the person took,
+     * which already includes the crossing they always wait at.
+     */
+    fun typicalSeconds(points: List<RoutePoint>): Int {
+        val minutes = points.lastOrNull()?.atMinute ?: 0
+        return minutes * 60
+    }
+
+    fun isSameWay(existing: List<RoutePoint>, fresh: List<RoutePoint>): Boolean {
+        if (existing.size < MIN_POINTS || fresh.isEmpty()) return false
+
+        val inside = fresh.count { point ->
+            distanceToRoute(existing, point.latitude, point.longitude) <= CORRIDOR_METERS
+        }
+        return inside.toDouble() / fresh.size >= SAME_WAY_FRACTION
+    }
+
     fun worthLearning(outcome: JourneyOutcome, points: List<RoutePoint>): Boolean =
         outcome == JourneyOutcome.ARRIVED && thin(points).size >= MIN_POINTS
 
@@ -146,6 +200,17 @@ object RouteMemory {
      * plane and scaling longitude by the latitude is accurate enough, and it
      * keeps the whole thing testable arithmetic with no geo library.
      */
+    /** Flat-earth distance, which is exact enough over the length of a street. */
+    private fun metresBetween(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val metresPerDegreeLat = 111_320.0
+        val metresPerDegreeLon = metresPerDegreeLat *
+                kotlin.math.cos(Math.toRadians((lat1 + lat2) / 2))
+        return kotlin.math.hypot(
+            (lon2 - lon1) * metresPerDegreeLon,
+            (lat2 - lat1) * metresPerDegreeLat
+        )
+    }
+
     private fun distanceToSegment(
         latitude: Double, longitude: Double,
         lat1: Double, lon1: Double,

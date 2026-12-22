@@ -21,6 +21,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.AltRoute
+import androidx.compose.material.icons.filled.Recommend
+import com.silentchaos.holdon.safety.RouteChoice
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -125,6 +130,8 @@ fun JourneyScreen(
                     places = state.places,
                     timeoutMinutes = state.settings.checkInTimeoutMinutes,
                     routeFor = state::routeTo,
+                    waysFor = state::waysTo,
+                    minuteOfDay = state.minuteOfDay,
                     onStart = viewModel::start,
                     onForgetRoute = viewModel::forgetRoute,
                     onBackClick = onBackClick,
@@ -184,6 +191,8 @@ private fun StartAJourney(
     places: List<SafePlace>,
     timeoutMinutes: Int,
     routeFor: (String) -> SavedRoute?,
+    waysFor: (String, Int) -> List<RouteChoice.Ranked>,
+    minuteOfDay: Int,
     onStart: (String, Int, String, Boolean, Boolean) -> Unit,
     onForgetRoute: (String) -> Unit,
     onBackClick: () -> Unit,
@@ -252,6 +261,17 @@ private fun StartAJourney(
                     "Arriving at ${destination.label} ends the journey by itself."
                 }
             )
+            // Two ways to the same door is the only time a comparison is
+            // worth showing. One way is not a choice, and a list of five is
+            // not one either.
+            val ways = remember(destinationId, minuteOfDay) {
+                if (destinationId.isBlank()) emptyList() else waysFor(destinationId, minuteOfDay)
+            }
+            if (ways.size >= 2) {
+                Spacer(Modifier.height(8.dp))
+                WaysToGo(ways = ways, isNight = RouteChoice.Input(emptyList(), minuteOfDay).isNight)
+            }
+
             if (destination == null) {
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
@@ -345,4 +365,72 @@ private fun StartAJourney(
         enabled = enabled,
         modifier = Modifier.fillMaxWidth()
     ) { Text("Start watching") }
+}
+
+/**
+ * The ways you've walked to one place, ranked, showing why.
+ *
+ * The reasons are the feature, not the order. A phone that has never been
+ * there is in no position to tell somebody which way to walk home; what it
+ * can do is lay out what it knows — how often each way was walked, how long
+ * each took — and let them decide. Hence the disclaimer, which is not
+ * boilerplate: it names the data that does not exist.
+ */
+@Composable
+private fun WaysToGo(ways: List<RouteChoice.Ranked>, isNight: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = RouteChoice.headline(ways, isNight),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+
+        ways.forEachIndexed { index, way ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (index == 0) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                        }
+                    )
+                    .padding(12.dp)
+            ) {
+                Icon(
+                    if (index == 0) Icons.Default.Recommend else Icons.Default.AltRoute,
+                    contentDescription = null,
+                    tint = if (index == 0) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${way.candidate.minutes} min",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    way.because.forEach {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        Text(
+            text = RouteChoice.DISCLAIMER,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }

@@ -236,12 +236,47 @@ class SafetyRepository(context: Context) {
             it.destinationPlaceId == destinationPlaceId && it.isUsable
         }
 
+    /** Every learned way to one place, most walked first. */
+    suspend fun routesTo(destinationPlaceId: String): List<SavedRoute> =
+        currentSavedRoutes()
+            .filter { it.destinationPlaceId == destinationPlaceId && it.isUsable }
+            .sortedByDescending { it.walks }
+
+    /**
+     * Learn a walk.
+     *
+     * A walk down a way already known strengthens it rather than replacing
+     * it — that is what makes `walks` mean anything. A walk down a different
+     * way is kept beside it, because "the long way round that's lit" and "the
+     * shortcut that isn't" are the two things worth comparing at 11pm.
+     */
     suspend fun saveRoute(route: SavedRoute) {
         store.edit { prefs ->
-            val others = prefs.readRoutes()
-                .filterNot { it.destinationPlaceId == route.destinationPlaceId }
-                .takeLast(RouteMemory.MAX_ROUTES - 1)
-            prefs[SAVED_ROUTES] = json.encodeToString(others + route)
+            val all = prefs.readRoutes()
+            val here = all.filter { it.destinationPlaceId == route.destinationPlaceId }
+            val elsewhere = all.filterNot { it.destinationPlaceId == route.destinationPlaceId }
+
+            val same = here.firstOrNull { RouteMemory.isSameWay(it.points, route.points) }
+
+            val forHere = if (same != null) {
+                // Same way again: keep the fresher trail, and count the walk.
+                here.map {
+                    if (it.id == same.id) {
+                        route.copy(id = same.id, walks = same.walks + 1)
+                    } else {
+                        it
+                    }
+                }
+            } else {
+                // A different way. Make room by dropping the least walked.
+                (here + route)
+                    .sortedByDescending { it.walks }
+                    .take(RouteMemory.MAX_VARIANTS_PER_DESTINATION)
+            }
+
+            prefs[SAVED_ROUTES] = json.encodeToString(
+                (elsewhere + forHere).takeLast(RouteMemory.MAX_ROUTES * 2)
+            )
         }
     }
 

@@ -8,6 +8,8 @@ import com.silentchaos.holdon.safety.JourneyOutcome
 import com.silentchaos.holdon.safety.RouteGuardian
 import com.silentchaos.holdon.safety.RouteGuardianManager
 import com.silentchaos.holdon.safety.SafePlace
+import com.silentchaos.holdon.safety.RouteChoice
+import com.silentchaos.holdon.safety.RouteMemory
 import com.silentchaos.holdon.safety.SavedRoute
 import com.silentchaos.holdon.safety.SafetyRepository
 import com.silentchaos.holdon.safety.SafetySettings
@@ -27,10 +29,46 @@ data class JourneyUiState(
     val now: Long = System.currentTimeMillis()
 ) {
     /** The learned way to a place, if one has been walked enough to be usable. */
-    fun routeTo(placeId: String): SavedRoute? =
-        routes.firstOrNull { it.destinationPlaceId == placeId && it.isUsable }
+    fun routeTo(placeId: String): SavedRoute? = routesTo(placeId).firstOrNull()
+
+    /** Every learned way to one place, most walked first. */
+    fun routesTo(placeId: String): List<SavedRoute> =
+        routes.filter { it.destinationPlaceId == placeId && it.isUsable }
+            .sortedByDescending { it.walks }
+
+    /**
+     * The ways to one place, ranked, with the reasons shown.
+     *
+     * These are trails the person walked, so no road names exist for them and
+     * the ranking is told so rather than reading the silence as alleyways.
+     */
+    fun waysTo(placeId: String, minuteOfDay: Int): List<RouteChoice.Ranked> {
+        val ways = routesTo(placeId)
+        if (ways.size < 2) return emptyList()
+
+        val candidates = ways.map { route ->
+            RouteChoice.Candidate(
+                id = route.id,
+                summary = route.label,
+                legs = listOf(RouteChoice.Leg(RouteMemory.lengthMeters(route.points), null)),
+                durationSeconds = RouteMemory.typicalSeconds(route.points),
+                roadNamesKnown = false,
+                timesWalked = route.walks
+            )
+        }
+        return RouteChoice.rank(
+            RouteChoice.Input(candidates, minuteOfDay, ways.map { it.id }.toSet())
+        )
+    }
 
     val walking: Boolean get() = journey?.isOpen == true
+
+    /** Local minutes past midnight, for the night weighting. */
+    val minuteOfDay: Int
+        get() = java.util.Calendar.getInstance().let {
+            it.timeInMillis = now
+            it.get(java.util.Calendar.HOUR_OF_DAY) * 60 + it.get(java.util.Calendar.MINUTE)
+        }
 
     val minutesLeft: Int
         get() = journey?.let { RouteGuardian.minutesLeft(it.dueAt, now) } ?: 0

@@ -128,6 +128,58 @@ class RouteChoiceTest {
         assertEquals("No ways to compare", RouteChoice.headline(emptyList(), true))
     }
 
+    // ---- routes learned by walking, which carry no road names ----
+
+    @Test
+    fun aRecordedTrailIsNotPunishedForHavingNoRoadNames() {
+        // "This road has no name" and "we never knew the road's name" look
+        // identical in the data and mean opposite things. Scoring the second
+        // as the first would mark every route a person actually walked as a
+        // dark alley.
+        val walked = RouteChoice.Candidate(
+            "walked", "your usual way",
+            listOf(RouteChoice.Leg(1200.0, null)),
+            durationSeconds = 15 * 60,
+            roadNamesKnown = false,
+            timesWalked = 4
+        )
+        val ranked = RouteChoice.rank(
+            RouteChoice.Input(listOf(walked), elevenPm, setOf("walked"))
+        ).single()
+
+        assertFalse(ranked.because.any { it.contains("unnamed") })
+        assertTrue(ranked.because.any { it.contains("Walked 4 times") })
+        assertTrue(ranked.score > 0)
+    }
+
+    @Test
+    fun aHabitOutranksAOneOffToTheSamePlace() {
+        val habit = RouteChoice.Candidate(
+            "habit", "the usual", listOf(RouteChoice.Leg(1300.0, null)),
+            15 * 60, roadNamesKnown = false, timesWalked = 6
+        )
+        val once = RouteChoice.Candidate(
+            "once", "the other way", listOf(RouteChoice.Leg(1250.0, null)),
+            15 * 60, roadNamesKnown = false, timesWalked = 1
+        )
+        val ranked = RouteChoice.rank(
+            RouteChoice.Input(listOf(once, habit), elevenPm, setOf("habit", "once"))
+        )
+        assertEquals("habit", ranked.first().candidate.id)
+    }
+
+    @Test
+    fun oneWalkIsNotAnnouncedAsAHabit() {
+        val once = RouteChoice.Candidate(
+            "once", "the only time", listOf(RouteChoice.Leg(900.0, null)),
+            12 * 60, roadNamesKnown = false, timesWalked = 1
+        )
+        val ranked = RouteChoice.rank(
+            RouteChoice.Input(listOf(once), noon, setOf("once"))
+        ).single()
+        assertFalse(ranked.because.any { it.contains("times") })
+    }
+
     // ---- the promise it must not break ----
 
     @Test
