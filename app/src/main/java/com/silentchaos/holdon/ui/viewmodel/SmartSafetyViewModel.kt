@@ -11,6 +11,7 @@ import com.silentchaos.holdon.safety.HealthStatus
 import com.silentchaos.holdon.safety.ProtectionHealth
 import com.silentchaos.holdon.safety.ProtectionHealthManager
 import com.silentchaos.holdon.safety.Journey
+import com.silentchaos.holdon.safety.PendingAlert
 import com.silentchaos.holdon.safety.SafePlace
 import com.silentchaos.holdon.safety.SafetyEvent
 import com.silentchaos.holdon.safety.SafetyMonitorService
@@ -34,6 +35,7 @@ data class SmartSafetyUiState(
     val contacts: List<TrustedContact> = emptyList(),
     val safePlaces: List<SafePlace> = emptyList(),
     val journey: Journey? = null,
+    val pendingAlert: PendingAlert? = null,
     val session: CheckInSession? = null,
     val events: List<SafetyEvent> = emptyList(),
     val monitoring: Boolean = false,
@@ -66,8 +68,8 @@ class SmartSafetyViewModel(application: Application) : AndroidViewModel(applicat
     ) { settings, contacts, session -> Triple(settings, contacts, session) }
 
     private val places = combine(
-        repository.safePlaces, repository.journey
-    ) { places, journey -> places to journey }
+        repository.safePlaces, repository.journey, repository.pendingAlert
+    ) { places, journey, pending -> Triple(places, journey, pending) }
 
     private val history = combine(
         repository.events, repository.lastActivityAt, SafetyMonitorService.isRunning
@@ -75,7 +77,7 @@ class SmartSafetyViewModel(application: Application) : AndroidViewModel(applicat
 
     val uiState: StateFlow<SmartSafetyUiState> = combine(
         config, history, lastActivation, ticker, places
-    ) { (settings, contacts, session), (events, lastActivity, monitoring), activation, now, (safePlaces, journey) ->
+    ) { (settings, contacts, session), (events, lastActivity, monitoring), activation, now, (safePlaces, journey, pendingAlert) ->
         val input = ProtectionHealthManager.input(
             context = app,
             settings = settings,
@@ -90,6 +92,7 @@ class SmartSafetyViewModel(application: Application) : AndroidViewModel(applicat
             contacts = contacts,
             safePlaces = safePlaces,
             journey = journey,
+            pendingAlert = pendingAlert,
             session = session,
             events = events,
             monitoring = monitoring,

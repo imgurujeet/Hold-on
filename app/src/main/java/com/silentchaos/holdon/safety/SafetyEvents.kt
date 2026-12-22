@@ -85,3 +85,22 @@ data class CheckInSession(
     val checkInReason: CheckInReason
         get() = CheckInReason.entries.firstOrNull { it.name == reason } ?: CheckInReason.MANUAL_TEST
 }
+
+/**
+ * An alert that has been composed but has not left the phone.
+ *
+ * Held so that HoldOn can say "still not sent" honestly, and can nudge again
+ * the moment a signal comes back, rather than having told someone once in a
+ * dead zone and then forgotten about it.
+ */
+@Serializable
+data class PendingAlert(
+    val id: String,
+    val message: String,
+    val composedAt: Long,
+    val contactCount: Int,
+    /** Set when the user has actually opened a messaging app with it. */
+    val handedOffAt: Long = 0L
+) {
+    val isWaiting: Boolean get() = handedOffAt == 0L
+}

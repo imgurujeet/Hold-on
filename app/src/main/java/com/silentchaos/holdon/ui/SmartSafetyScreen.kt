@@ -61,11 +61,13 @@ import com.silentchaos.holdon.safety.HealthStatus
 import com.silentchaos.holdon.safety.CheckInPolicy
 import com.silentchaos.holdon.safety.SafetyEvent
 import com.silentchaos.holdon.safety.SafetyLocation
+import com.silentchaos.holdon.safety.SendAlertActivity
 import com.silentchaos.holdon.safety.SafetyRepository
 import com.silentchaos.holdon.safety.SmartSafetyController
 import com.silentchaos.holdon.ui.Components.ChoiceChips
 import com.silentchaos.holdon.ui.Components.SectionTitle
 import com.silentchaos.holdon.ui.Components.SwitchRow
+import com.silentchaos.holdon.ui.Components.WarningCard
 import com.silentchaos.holdon.ui.Components.SettingsCard
 import com.silentchaos.holdon.ui.Components.TopBarSettingScreen
 import com.silentchaos.holdon.ui.viewmodel.SmartSafetyViewModel
@@ -401,6 +403,31 @@ fun SmartSafetyScreen(
                         viewModel.update { it.copy(shareLocationInAlerts = on) }
                     }
                 )
+                Spacer(Modifier.height(12.dp))
+                SwitchRow(
+                    title = "Show a card on the lock screen during an alert",
+                    subtitle = "So someone who finds your phone can see where you are and who " +
+                            "to call, with no signal and no unlocking. It appears only while " +
+                            "an alert is live, never the rest of the time.",
+                    checked = state.settings.emergencyCardEnabled,
+                    onCheckedChange = { on ->
+                        viewModel.update { it.copy(emergencyCardEnabled = on) }
+                    }
+                )
+            }
+
+            // ---------- An alert that never got out ----------
+            state.pendingAlert?.takeIf { it.isWaiting }?.let { pending ->
+                WarningCard(
+                    text = "An alert from ${SafetyLocation.formatTime(pending.composedAt)} " +
+                            "still hasn't gone out. HoldOn keeps checking for a way to send " +
+                            "it and will tell you the moment there is one.",
+                    action = "Send it now"
+                ) {
+                    context.startActivity(
+                        android.content.Intent(context, SendAlertActivity::class.java)
+                    )
+                }
             }
 
             // ---------- Try it ----------

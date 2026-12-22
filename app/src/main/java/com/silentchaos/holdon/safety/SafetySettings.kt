@@ -56,6 +56,16 @@ data class SafetySettings(
     val journeyDefaultMinutes: Int = RouteGuardian.DEFAULT_DURATION,
 
     /**
+     * Show an emergency card on the lock screen **while an alert is live**.
+     *
+     * It holds where you are and who to call, readable without unlocking, so
+     * somebody who finds the phone can act. On only during an alert, and
+     * switchable off entirely, because the same card standing all day would
+     * hand a stranger your location and your contacts' numbers.
+     */
+    val emergencyCardEnabled: Boolean = true,
+
+    /**
      * Whether level 3 may happen at all. Off means check-ins still appear and
      * are logged, but nobody is ever contacted automatically — some people want
      * the nudge without the escalation.

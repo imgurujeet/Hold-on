@@ -46,7 +46,11 @@ class SendAlertActivity : ComponentActivity() {
                 else null
             val session = repository.currentSession()
 
-            val message = AlertComposer.compose(
+            // Prefer the message composed when the alert was raised: it was
+            // written with the fix from that moment, which is the one that
+            // matters, not wherever the phone has drifted to since.
+            val held = repository.currentPendingAlert()?.message
+            val message = held ?: AlertComposer.compose(
                 AlertComposer.AlertInput(
                     displayName = settings.displayName,
                     reason = session?.checkInReason ?: CheckInReason.MANUAL_TEST,
@@ -60,6 +64,12 @@ class SendAlertActivity : ComponentActivity() {
 
             val handedOff = openComposer(contacts, message)
             CheckInManager.recordHandoff(applicationContext, contacts, handedOff)
+            if (handedOff) {
+                // Handed to a messaging app. Stop nudging -- but note this is
+                // still not proof anything was delivered, and nothing in the
+                // app says otherwise.
+                DeliveryManager.handedOff(applicationContext)
+            }
             CheckInNotifier.cancelEscalation(applicationContext)
 
             if (!handedOff) toast("No messaging app found. Try calling instead.")

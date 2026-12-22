@@ -60,6 +60,10 @@ class SafetyRepository(context: Context) {
         private val GUARDIAN_END = intPreferencesKey("guardian_end_minutes")
         private val GUARDIAN_INTERVAL = intPreferencesKey("guardian_interval_minutes")
         private val JOURNEY_MINUTES = intPreferencesKey("journey_default_minutes")
+        private val EMERGENCY_CARD = booleanPreferencesKey("emergency_card_enabled")
+
+        /** An alert composed but not yet carried off the phone. */
+        private val PENDING_ALERT = stringPreferencesKey("pending_alert")
 
         /** When Night Guardian last raised a check-in, so it can space them out. */
         private val GUARDIAN_LAST_ASK = longPreferencesKey("guardian_last_ask_at")
@@ -86,6 +90,7 @@ class SafetyRepository(context: Context) {
             guardianEndMinutes = this[GUARDIAN_END] ?: d.guardianEndMinutes,
             guardianIntervalMinutes = this[GUARDIAN_INTERVAL] ?: d.guardianIntervalMinutes,
             journeyDefaultMinutes = this[JOURNEY_MINUTES] ?: d.journeyDefaultMinutes,
+            emergencyCardEnabled = this[EMERGENCY_CARD] ?: d.emergencyCardEnabled,
             escalationEnabled = this[ESCALATION] ?: d.escalationEnabled,
             shareLocationInAlerts = this[SHARE_LOCATION] ?: d.shareLocationInAlerts
         )
@@ -163,6 +168,28 @@ class SafetyRepository(context: Context) {
         return result
     }
 
+    private fun Preferences.readPendingAlert(): PendingAlert? =
+        this[PENDING_ALERT]?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { json.decodeFromString<PendingAlert>(raw) }.getOrNull()
+        }
+
+    val pendingAlert: Flow<PendingAlert?> = store.data.map { it.readPendingAlert() }
+
+    suspend fun currentPendingAlert(): PendingAlert? = pendingAlert.first()
+
+    suspend fun savePendingAlert(alert: PendingAlert?) {
+        store.edit { p ->
+            p[PENDING_ALERT] = alert?.let { json.encodeToString(it) } ?: ""
+        }
+    }
+
+    suspend fun markAlertHandedOff(at: Long = System.currentTimeMillis()) {
+        store.edit { p ->
+            val existing = p.readPendingAlert() ?: return@edit
+            p[PENDING_ALERT] = json.encodeToString(existing.copy(handedOffAt = at))
+        }
+    }
+
     val guardianStreak: Flow<Int> = store.data.map { it[GUARDIAN_STREAK] ?: 0 }
 
     suspend fun currentGuardianStreak(): Int = guardianStreak.first()
@@ -206,6 +233,7 @@ class SafetyRepository(context: Context) {
             p[GUARDIAN_END] = n.guardianEndMinutes
             p[GUARDIAN_INTERVAL] = n.guardianIntervalMinutes
             p[JOURNEY_MINUTES] = n.journeyDefaultMinutes
+            p[EMERGENCY_CARD] = n.emergencyCardEnabled
         }
     }
 

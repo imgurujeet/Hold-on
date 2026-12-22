@@ -130,6 +130,12 @@
             android:name=".safety.RouteGuardianReceiver"
             android:exported="false" />
 
+        <!-- Asks, every ten minutes while an alert is unsent, whether
+             anything can carry it yet. Not exported. -->
+        <receiver
+            android:name=".safety.DeliveryReceiver"
+            android:exported="false" />
+
         <!-- Quick Settings tiles: one swipe away with the phone locked, which
              is the moment this app is for. Neither can raise an alert by
              itself; each one starts or stops a watch. -->

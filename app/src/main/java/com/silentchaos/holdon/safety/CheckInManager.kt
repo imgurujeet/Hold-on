@@ -102,6 +102,10 @@ object CheckInManager {
         }
         cancelTimeout(app)
         CheckInNotifier.cancelCheckIn(app)
+        // Safe: nothing is pending any more, and the lock-screen card comes
+        // down with it rather than sitting there showing strangers a location.
+        DeliveryManager.clear(app)
+        CheckInNotifier.cancelEscalation(app)
         // Answered, so nothing needs watching: the monitor stops here.
         SmartSafetyController.sync(app)
 
@@ -183,12 +187,62 @@ object CheckInManager {
             return
         }
 
-        CheckInNotifier.showEscalation(app, contacts, reason)
+        raiseAlert(app, contacts, reason, userTriggered = true)
         log(
             app, EscalationLevel.ESCALATION, reason,
             "You asked for help. " + AlertComposer.summary(contacts, DeliveryState.PREPARED),
             DeliveryState.PREPARED
         )
+    }
+
+
+    /**
+     * Everything that happens the moment an alert exists: compose it once,
+     * keep it so a dead zone can't swallow it, tell the user what this phone
+     * can actually do about it, and put the card on the lock screen for
+     * whoever might pick the phone up.
+     */
+    private suspend fun raiseAlert(
+        app: Context,
+        contacts: List<TrustedContact>,
+        reason: CheckInReason,
+        userTriggered: Boolean
+    ) {
+        val repo = SafetyRepository(app)
+        val settings = repo.current()
+        val now = System.currentTimeMillis()
+
+        val location =
+            if (settings.shareLocationInAlerts) SafetyLocation.currentFix(app) else null
+        val locationText = SafetyLocation.describe(location, now)
+
+        val message = AlertComposer.compose(
+            AlertComposer.AlertInput(
+                displayName = settings.displayName,
+                reason = reason,
+                locationText = locationText,
+                locationLink = if (settings.shareLocationInAlerts) {
+                    SafetyLocation.mapsLink(location)
+                } else "",
+                timeText = SafetyLocation.formatTime(now),
+                userTriggered = userTriggered
+            )
+        )
+
+        DeliveryManager.hold(
+            app,
+            PendingAlert(
+                id = UUID.randomUUID().toString(),
+                message = message,
+                composedAt = now,
+                contactCount = contacts.size
+            )
+        )
+
+        CheckInNotifier.showEscalation(
+            app, contacts, reason, DeliveryManager.currentPath(app), message
+        )
+        EmergencyCard.show(app, contacts, locationText, now)
     }
 
     /** Called by the timeout alarm. Escalates only if the policy still says so. */
@@ -241,7 +295,7 @@ object CheckInManager {
             CheckInPolicy.Outcome.ESCALATE -> {
                 val reason = session?.checkInReason ?: CheckInReason.MANUAL_TEST
                 CheckInNotifier.cancelCheckIn(app)
-                CheckInNotifier.showEscalation(app, contacts, reason)
+                raiseAlert(app, contacts, reason, userTriggered = false)
                 log(
                     app, EscalationLevel.ESCALATION, reason,
                     AlertComposer.summary(contacts, DeliveryState.PREPARED),
