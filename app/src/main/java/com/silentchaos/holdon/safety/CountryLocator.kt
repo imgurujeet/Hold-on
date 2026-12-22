@@ -3,7 +3,6 @@ package com.silentchaos.holdon.safety
 import android.content.Context
 import android.telephony.TelephonyManager
 import android.util.Log
-import java.util.Locale
 
 /**
  * Which country the phone is in — not which country it is from.
@@ -38,8 +37,50 @@ object CountryLocator {
         simCountry(telephony)?.let { return it }
 
         return runCatching {
-            context.resources.configuration.locales[0].country.lowercase(Locale.US)
+            Helplines.normalise(context.resources.configuration.locales[0].country)
         }.getOrNull().orEmpty()
+    }
+
+    /**
+     * Where the phone is, worked out from its own position first.
+     *
+     * [region] is the state or province, and it is only ever filled in when it
+     * came from the same fix as [iso] — a region from one source and a country
+     * from another produced "Helplines for India · you're in Dhaka Division"
+     * on a real device, which is the kind of heading that makes somebody
+     * distrust the numbers under it.
+     */
+    data class Located(
+        val iso: String,
+        val region: String? = null,
+        /** True when a position fix decided it, rather than the SIM or network. */
+        val fromPosition: Boolean = false
+    )
+
+    /**
+     * The country from an actual position where one can be had, falling back
+     * to the network.
+     *
+     * Position wins because it is the literal answer to "which country am I
+     * standing in". A SIM says where the phone was sold and a network says
+     * where it is registered, which near a border or on a roaming agreement
+     * can be the country next door.
+     */
+    suspend fun locate(context: Context): Located {
+        val app = context.applicationContext
+        val fromNetwork = current(app)
+
+        val fix = runCatching { SafetyLocation.currentFix(app) }.getOrNull()
+            ?: return Located(fromNetwork)
+
+        val place = runCatching {
+            RegionLocator.placeFor(app, fix.latitude, fix.longitude)
+        }.getOrNull() ?: return Located(fromNetwork)
+
+        val fromFix = Helplines.normalise(place.countryCode)
+        if (fromFix.isBlank()) return Located(fromNetwork)
+
+        return Located(iso = fromFix, region = place.region, fromPosition = true)
     }
 
     /** True when the SIM's country and the network's country disagree: travelling. */
@@ -54,14 +95,15 @@ object CountryLocator {
     }
 
     private fun networkCountry(telephony: TelephonyManager?): String? = try {
-        telephony?.networkCountryIso?.lowercase(Locale.US)?.takeIf { it.isNotBlank() }
+        // Helplines.normalise also splits a dual-SIM "in,in" into "in".
+        Helplines.normalise(telephony?.networkCountryIso).takeIf { it.isNotBlank() }
     } catch (e: Exception) {
         Log.d(TAG, "No network country: ${e.message}")
         null
     }
 
     private fun simCountry(telephony: TelephonyManager?): String? = try {
-        telephony?.simCountryIso?.lowercase(Locale.US)?.takeIf { it.isNotBlank() }
+        Helplines.normalise(telephony?.simCountryIso).takeIf { it.isNotBlank() }
     } catch (e: Exception) {
         Log.d(TAG, "No SIM country: ${e.message}")
         null

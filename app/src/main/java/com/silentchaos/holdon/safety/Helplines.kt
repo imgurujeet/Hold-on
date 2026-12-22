@@ -352,14 +352,25 @@ object Helplines {
     // Lookup
     // ------------------------------------------------------------------
 
-    /** The country's own numbers, or the universal fallback. Never null. */
-    fun forCountry(iso: String?): Country {
-        val key = iso?.trim()?.lowercase().orEmpty()
-        return TABLE[key] ?: UNIVERSAL
-    }
+    /**
+     * Tidies whatever the phone hands over into a country code.
+     *
+     * A dual-SIM phone can report its country as "in,in" — one value per slot,
+     * comma-joined. Two SIMs are the norm where this app is being built, and
+     * an unsplit "in,in" matches nothing, so somebody sitting in Delhi would
+     * be shown the generic fallback instead of India's own numbers.
+     */
+    fun normalise(iso: String?): String = iso
+        ?.substringBefore(',')
+        ?.trim()
+        ?.lowercase()
+        ?.take(2)
+        .orEmpty()
 
-    fun isKnown(iso: String?): Boolean =
-        TABLE.containsKey(iso?.trim()?.lowercase().orEmpty())
+    /** The country's own numbers, or the universal fallback. Never null. */
+    fun forCountry(iso: String?): Country = TABLE[normalise(iso)] ?: UNIVERSAL
+
+    fun isKnown(iso: String?): Boolean = TABLE.containsKey(normalise(iso))
 
     /** Every country with its own numbers, for the "I'm somewhere else" picker. */
     fun knownCountries(): List<Country> = TABLE.values.sortedBy { it.name }

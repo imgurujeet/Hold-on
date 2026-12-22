@@ -81,6 +81,18 @@ class HelplinesTest {
     }
 
     @Test
+    fun aDualSimPhoneStillGetsItsOwnCountry() {
+        // A real phone reported "in,in": one value per SIM slot, comma-joined.
+        // Unsplit, that matches nothing, and somebody in Delhi is shown the
+        // generic fallback instead of India's own numbers.
+        assertEquals("112", Helplines.forCountry("in,in").primary.number)
+        assertEquals("911", Helplines.forCountry("us,us").primary.number)
+        assertTrue(Helplines.isKnown("in,in"))
+        // Two different countries in two slots: the first is the best guess.
+        assertEquals("112", Helplines.forCountry("in,us").primary.number)
+    }
+
+    @Test
     fun anUnknownCountryFallsBackRatherThanShowingSomeoneElsesNumbers() {
         // Showing India's 1098 to somebody in Peru is worse than showing
         // nothing: it reads as local, and it is not.

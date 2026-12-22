@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +46,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.silentchaos.holdon.safety.HelplineFetcher
 import com.silentchaos.holdon.safety.HelplineLookup
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.OpenInNew
+import com.silentchaos.holdon.safety.IndiaStates
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -90,10 +92,13 @@ fun HelplineScreen(onBackClick: () -> Unit) {
     val context = LocalContext.current
     var region by remember { mutableStateOf<String?>(null) }
 
-    // The network the phone is registered on, which is the only source that
-    // moves with the person when they travel. No permission, no connection.
-    val detected = remember { CountryLocator.current(context) }
-    var chosenIso by rememberSaveable { mutableStateOf(detected) }
+    // Start from the network so the screen is never blank, then let an actual
+    // position fix correct it. Standing in Bangladesh on an Indian SIM should
+    // show Bangladesh's numbers.
+    val fromNetwork = remember { CountryLocator.current(context) }
+    var detected by remember { mutableStateOf(fromNetwork) }
+    var chosenIso by rememberSaveable { mutableStateOf(fromNetwork) }
+    var pickedByHand by rememberSaveable { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
 
     val country = Helplines.forCountry(chosenIso)
@@ -130,14 +135,15 @@ fun HelplineScreen(onBackClick: () -> Unit) {
         if (!country.verified && chosenIso.isNotBlank()) look(force = false)
     }
 
-    // Best effort, in the background, and nothing waits for it.
-    LaunchedEffect(chosenIso) {
-        if (chosenIso != detected) {
-            region = null
-            return@LaunchedEffect
-        }
-        val fix = SafetyLocation.lastKnown(context) ?: return@LaunchedEffect
-        region = RegionLocator.stateFor(context, fix.latitude, fix.longitude)
+    // Best effort, in the background, and nothing waits for it. The country
+    // and the region come from the same fix, so they can never contradict.
+    LaunchedEffect(Unit) {
+        val located = CountryLocator.locate(context)
+        if (located.iso.isBlank()) return@LaunchedEffect
+        detected = located.iso
+        region = located.region
+        // A country the person chose by hand is not overruled by a fix.
+        if (!pickedByHand) chosenIso = located.iso
     }
 
     fun dial(number: String) {
@@ -231,6 +237,53 @@ fun HelplineScreen(onBackClick: () -> Unit) {
                     onRetry = { look(force = true) },
                     onDial = ::dial
                 )
+            }
+
+            // The state you're actually standing in. India's numbers are
+            // national by design, so what this adds is the one body that can
+            // answer for the state rather than a number nobody can vouch for.
+            val state = if (country.iso == "in") IndiaStates.forRegion(region) else null
+            if (state != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .clickable {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(state.url))
+                                )
+                            }
+                        }
+                        .padding(16.dp)
+                ) {
+                    Icon(
+                        Icons.Default.LocalPolice,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            state.force,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Your state's own helplines and complaint lines",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        Icons.Default.OpenInNew,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
             if (country.others.isNotEmpty()) {
@@ -337,6 +390,8 @@ fun HelplineScreen(onBackClick: () -> Unit) {
             current = country.iso,
             onPick = {
                 chosenIso = it
+                pickedByHand = true
+                region = null
                 showPicker = false
             },
             onDismiss = { showPicker = false }
@@ -378,6 +433,8 @@ private fun PrimaryCall(number: String, detail: String, onClick: () -> Unit) {
     }
 }
 
+private val TILE_HEIGHT = 104.dp
+
 @Composable
 private fun HelpTile(
     icon: ImageVector,
@@ -391,7 +448,10 @@ private fun HelpTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = modifier
-            .aspectRatio(1f)
+            // A fixed height, not a square. Squares look right until a row
+            // holds two tiles instead of three, and then those two stretch
+            // into slabs twice the height of the rest.
+            .height(TILE_HEIGHT)
             .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
             .clickable(onClick = onClick)

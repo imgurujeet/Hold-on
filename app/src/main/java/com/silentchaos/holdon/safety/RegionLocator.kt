@@ -22,9 +22,21 @@ object RegionLocator {
 
     private const val TAG = "RegionLocator"
 
-    /** The state, or null when it cannot be worked out. Never throws. */
-    suspend fun stateFor(context: Context, latitude: Double, longitude: Double): String? {
-        if (!Geocoder.isPresent()) return null
+    /**
+     * Where a fix resolves to.
+     *
+     * The country comes back with the region because the two have to be
+     * checked against each other. A phone on an Indian network showed
+     * "you're in Dhaka Division" on a real device: a last-known fix can be
+     * hours old, or land across a border a few kilometres away, and a heading
+     * that names another country's region beside this country's numbers is
+     * worse than no heading at all.
+     */
+    data class Place(val region: String?, val countryCode: String?)
+
+    /** The region and its country, or nulls. Never throws. */
+    suspend fun placeFor(context: Context, latitude: Double, longitude: Double): Place {
+        if (!Geocoder.isPresent()) return Place(null, null)
 
         return try {
             val geocoder = Geocoder(context, Locale.getDefault())
@@ -32,18 +44,20 @@ object RegionLocator {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 suspendCancellableCoroutine { continuation ->
                     geocoder.getFromLocation(latitude, longitude, 1) { addresses ->
-                        continuation.resume(addresses.firstOrNull()?.adminArea)
+                        val found = addresses.firstOrNull()
+                        continuation.resume(Place(found?.adminArea, found?.countryCode))
                     }
                 }
             } else {
                 @Suppress("DEPRECATION")
-                geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull()?.adminArea
+                val found = geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull()
+                Place(found?.adminArea, found?.countryCode)
             }
         } catch (e: Exception) {
             // No network is the usual reason, and it is not worth a word to
             // the user: the screen simply says "National helplines".
             Log.d(TAG, "Could not name the region: ${e.message}")
-            null
+            Place(null, null)
         }
     }
 }
