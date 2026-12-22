@@ -114,10 +114,24 @@ class HelplinesTest {
     @Test
     fun theFallbackIsNeverPresentedAsLocal() {
         // The honesty rule: if we don't have the country's own numbers, the
-        // heading has to say so rather than implying these are theirs.
-        val heading = Helplines.heading(Helplines.forCountry("pe"), "Lima")
-        assertFalse(heading.contains("Peru"))
-        assertTrue(heading.contains("No numbers bundled"))
+        // heading has to say so rather than implying these are theirs. Naming
+        // the country is fine; claiming the numbers are its own is not.
+        val unnamed = Helplines.heading(Helplines.forCountry("pe"), "Lima")
+        assertTrue(unnamed.contains("No numbers bundled"))
+        assertFalse(unnamed.startsWith("Helplines for"))
+
+        val named = Helplines.heading(Helplines.forCountry("pe"), "Lima", "Peru")
+        assertTrue(named.contains("No bundled numbers"))
+        assertTrue(named.contains("Peru"))
+        assertFalse(named.startsWith("Helplines for"))
+    }
+
+    @Test
+    fun aBundledCountryIgnoresTheFallbackName() {
+        // A name passed in must never override a country we actually carry.
+        val heading = Helplines.heading(india, "Bihar", "Somewhere Else")
+        assertTrue(heading.contains("India"))
+        assertFalse(heading.contains("Somewhere Else"))
     }
 
     @Test

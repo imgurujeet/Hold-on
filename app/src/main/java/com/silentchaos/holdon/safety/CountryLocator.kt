@@ -20,6 +20,9 @@ object CountryLocator {
 
     private const val TAG = "CountryLocator"
 
+    /** Two hours. Long enough that opening the screen rarely wakes the GPS. */
+    private const val FIX_GOOD_ENOUGH_MS = 2 * 60 * 60 * 1000L
+
     /**
      * ISO 3166-1 alpha-2, lowercase, or empty when nothing can say.
      *
@@ -70,8 +73,14 @@ object CountryLocator {
         val app = context.applicationContext
         val fromNetwork = current(app)
 
-        val fix = runCatching { SafetyLocation.currentFix(app) }.getOrNull()
-            ?: return Located(fromNetwork)
+        // A country is a coarse question, so an old fix answers it perfectly
+        // well. Accepting a cached one means the common case -- at home, in
+        // the country the SIM already named -- costs no GPS and no battery,
+        // and someone who has actually travelled has moved, which produces a
+        // fresh fix anyway.
+        val fix = runCatching {
+            SafetyLocation.currentFix(app, maxAgeMs = FIX_GOOD_ENOUGH_MS)
+        }.getOrNull() ?: return Located(fromNetwork)
 
         val place = runCatching {
             RegionLocator.placeFor(app, fix.latitude, fix.longitude)

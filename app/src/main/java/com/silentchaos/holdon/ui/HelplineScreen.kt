@@ -48,6 +48,13 @@ import com.silentchaos.holdon.safety.HelplineLookup
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.OpenInNew
 import com.silentchaos.holdon.safety.IndiaStates
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.OutlinedTextField
+import java.util.Locale
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -90,7 +97,7 @@ import com.silentchaos.holdon.safety.SafetyLocation
 @Composable
 fun HelplineScreen(onBackClick: () -> Unit) {
     val context = LocalContext.current
-    var region by remember { mutableStateOf<String?>(null) }
+    var detectedRegion by remember { mutableStateOf<String?>(null) }
 
     // Start from the network so the screen is never blank, then let an actual
     // position fix correct it. Standing in Bangladesh on an Indian SIM should
@@ -141,10 +148,17 @@ fun HelplineScreen(onBackClick: () -> Unit) {
         val located = CountryLocator.locate(context)
         if (located.iso.isBlank()) return@LaunchedEffect
         detected = located.iso
-        region = located.region
+        detectedRegion = located.region
         // A country the person chose by hand is not overruled by a fix.
         if (!pickedByHand) chosenIso = located.iso
     }
+
+    // The region belongs to the detected place, so it is only shown while
+    // that is what you are looking at.
+    val region = detectedRegion.takeIf { !pickedByHand }
+    val showingElsewhere = pickedByHand &&
+            detected.isNotBlank() &&
+            Helplines.normalise(detected) != Helplines.normalise(chosenIso)
 
     fun dial(number: String) {
         context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
@@ -200,16 +214,47 @@ fun HelplineScreen(onBackClick: () -> Unit) {
                 )
                 Spacer(Modifier.size(8.dp))
                 Text(
-                    text = Helplines.heading(country, region),
+                    text = Helplines.heading(country, region, countryLabel(chosenIso)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = "Change",
+                    text = if (pickedByHand) "Change" else "Not here?",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
+            }
+
+            // Once a country has been picked by hand, the way back has to be
+            // obvious. Otherwise someone who looked up Thailand last week is
+            // still being shown Thailand's numbers at home.
+            if (showingElsewhere) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                        .clickable {
+                            chosenIso = detected
+                            pickedByHand = false
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        Icons.Default.MyLocation,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Back to ${countryLabel(detected)}, where you are",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
 
             // One number, as big as the screen allows. Remembering one under
@@ -222,13 +267,29 @@ fun HelplineScreen(onBackClick: () -> Unit) {
 
             if (!country.verified) {
                 // Say it plainly rather than let a fallback read as local.
-                Text(
-                    text = "112 is part of the GSM standard, so phones dial it even when " +
-                            "locked and most networks pass it to local emergency services — " +
-                            "but it isn't guaranteed everywhere.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f))
+                        .padding(12.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "HoldOn doesn't carry ${countryLabel(chosenIso)}'s own " +
+                                "numbers. 112 is part of the GSM standard, so phones dial " +
+                                "it even when locked and most networks pass it to local " +
+                                "emergency services — but it isn't guaranteed everywhere.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
 
                 LookedUpNumbers(
                     lookup = lookup,
@@ -391,7 +452,6 @@ fun HelplineScreen(onBackClick: () -> Unit) {
             onPick = {
                 chosenIso = it
                 pickedByHand = true
-                region = null
                 showPicker = false
             },
             onDismiss = { showPicker = false }
@@ -617,10 +677,13 @@ private fun iconForService(services: List<String>): ImageVector = when {
 }
 
 /**
- * For when the phone guesses wrong, or has no network to guess with.
+ * Every country, searchable, for when the phone guesses wrong or has no
+ * network to guess with.
  *
- * A traveller who has just landed, or is holding a phone with no SIM, must be
- * able to say where they are rather than argue with a wrong heading.
+ * The list comes from [Locale.getISOCountries], already in the platform:
+ * about 250 countries for no download and no data file. The ones HoldOn
+ * carries show their number, and the rest say they will be looked up, so
+ * picking one is never a surprise.
  */
 @Composable
 private fun CountryPicker(
@@ -628,38 +691,72 @@ private fun CountryPicker(
     onPick: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+
+    val all = remember {
+        Locale.getISOCountries().map { code ->
+            val iso = code.lowercase()
+            val bundled = Helplines.forCountry(iso).takeIf { it.verified }
+            Triple(iso, countryLabel(iso), bundled?.primary?.number)
+        }.sortedBy { it.second }
+    }
+
+    val shown = remember(query) {
+        if (query.isBlank()) all
+        else all.filter { it.second.contains(query, ignoreCase = true) }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Where are you?") },
         text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Helplines.knownCountries().forEach { option ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onPick(option.iso) }
-                            .padding(vertical = 12.dp)
-                    ) {
-                        Text(
-                            option.name.replaceFirstChar { it.uppercase() },
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f),
-                            color = if (option.iso == current) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
+            Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = { Text("Search countries") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                if (shown.isEmpty()) {
+                    Text(
+                        "No country by that name.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                        items(shown, key = { it.first }) { row ->
+                            val (iso, name, number) = row
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onPick(iso) }
+                                    .padding(vertical = 12.dp)
+                            ) {
+                                Text(
+                                    name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f),
+                                    color = if (iso == current) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                                Text(
+                                    text = number ?: "look up",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                        )
-                        Text(
-                            option.primary.number,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        }
                     }
                 }
             }
@@ -668,4 +765,14 @@ private fun CountryPicker(
             TextButton(onClick = onDismiss) { Text("Close") }
         }
     )
+}
+
+/** What to call a country on screen: HoldOn's own wording, else the system's. */
+private fun countryLabel(iso: String): String {
+    val known = Helplines.forCountry(iso)
+    if (known.verified) return known.name.replaceFirstChar { it.uppercase() }
+    return runCatching {
+        Locale.Builder().setRegion(iso.uppercase()).build().displayCountry
+    }.getOrNull()?.takeIf { it.isNotBlank() && !it.equals(iso, ignoreCase = true) }
+        ?: "this country"
 }

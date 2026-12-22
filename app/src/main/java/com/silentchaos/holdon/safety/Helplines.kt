@@ -392,7 +392,13 @@ object Helplines {
     /** India's government directory, for its state-level helplines. */
     const val INDIA_DIRECTORY = "https://www.india.gov.in/directory/helpline"
 
-    fun heading(country: Country, region: String?): String = when {
+    /**
+     * [fallbackName] names the country when it isn't one we carry. Naming it
+     * is clearer than being coy, as long as the heading still says plainly
+     * that these are not that country's own numbers.
+     */
+    fun heading(country: Country, region: String?, fallbackName: String = ""): String = when {
+        !country.verified && fallbackName.isNotBlank() -> "No bundled numbers for $fallbackName"
         !country.verified -> "No numbers bundled for where you are"
         region.isNullOrBlank() -> "Helplines for ${country.name}"
         else -> "Helplines for ${country.name} · you're in $region"
