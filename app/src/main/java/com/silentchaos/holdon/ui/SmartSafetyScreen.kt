@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -80,7 +81,8 @@ import com.silentchaos.holdon.ui.viewmodel.SmartSafetyViewModel
 fun SmartSafetyScreen(
     onBackClick: () -> Unit,
     onContactsClick: () -> Unit,
-    onNightGuardianClick: () -> Unit
+    onNightGuardianClick: () -> Unit,
+    onJourneyClick: () -> Unit
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -261,6 +263,31 @@ fun SmartSafetyScreen(
                         text = "${item.area.title}: ${item.detail}",
                         action = item.fix ?: "Open settings"
                     ) { openAppSettings() }
+                }
+            }
+
+            // ---------- Journeys ----------
+            SectionTitle("While you're out")
+            SettingsCard(modifier = Modifier) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.DirectionsWalk, null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Walk with me", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            state.journey?.takeIf { it.isOpen }?.let {
+                                "Watching your journey to ${it.label}"
+                            } ?: "Say where you're going and by when. Arrive and it ends itself.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
+                    }
+                    TextButton(onClick = onJourneyClick) {
+                        Text(if (state.journey?.isOpen == true) "Open" else "Start")
+                    }
                 }
             }
 

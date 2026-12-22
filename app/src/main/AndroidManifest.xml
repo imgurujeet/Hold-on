@@ -125,6 +125,11 @@
             android:name=".safety.NightGuardianReceiver"
             android:exported="false" />
 
+        <!-- The journey alarm and its "I'm here" action. Not exported. -->
+        <receiver
+            android:name=".safety.RouteGuardianReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".schedule.ScheduleReceiver"
             android:exported="false">

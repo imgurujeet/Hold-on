@@ -20,6 +20,7 @@ import com.silentchaos.holdon.safety.HealthStatus
 import com.silentchaos.holdon.safety.ProtectionHealth
 import com.silentchaos.holdon.safety.ProtectionHealthManager
 import com.silentchaos.holdon.safety.SafetyMonitorService
+import com.silentchaos.holdon.safety.RouteGuardian
 import com.silentchaos.holdon.safety.SafetyRepository
 import com.silentchaos.holdon.schedule.ScheduleRepository
 import com.silentchaos.holdon.engine.SecurityEngine
@@ -54,6 +55,8 @@ data class HomeUiState(
     val safetyCheckInOpen: Boolean = false,
     val guardianOn: Boolean = false,
     val safePlaces: Int = 0,
+    val journeyLabel: String = "",
+    val journeyMinutesLeft: Int = 0,
     val safetyContacts: Int = 0,
     val safetyTimeoutMinutes: Int = 5,
     val safetyBlocking: Int = 0,
@@ -200,6 +203,18 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             SafetyMonitorService.isRunning.collect { running ->
                 _uiState.value = _uiState.value.copy(safetyMonitoring = running)
+            }
+        }
+
+        viewModelScope.launch {
+            safetyRepository.journey.collect { journey ->
+                val open = journey?.isOpen == true
+                _uiState.value = _uiState.value.copy(
+                    journeyLabel = if (open) journey.label else "",
+                    journeyMinutesLeft = if (open) {
+                        RouteGuardian.minutesLeft(journey.dueAt, System.currentTimeMillis())
+                    } else 0
+                )
             }
         }
 

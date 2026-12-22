@@ -62,6 +62,9 @@ object SmartSafetyController {
         // the part that survives the app being closed, so it is kept in step
         // here rather than anywhere that depends on a screen being open.
         NightGuardianManager.sync(app)
+        // A journey left open when the phone restarted is still a journey
+        // somebody is counting on, so its chain is re-established too.
+        RouteGuardianManager.sync(app)
 
         if (!settings.masterEnabled) {
             send(app, SafetyMonitorService.ACTION_STOP)

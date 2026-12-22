@@ -48,7 +48,8 @@ fun HomeScreen(
     onScheduleClick: () -> Unit,
     onAutoProtectionClick: () -> Unit,
     onSmartSafetyClick: () -> Unit,
-    onNightGuardianClick: () -> Unit
+    onNightGuardianClick: () -> Unit,
+    onJourneyClick: () -> Unit
 ) {
 
     val configuration = LocalConfiguration.current
@@ -214,7 +215,8 @@ fun HomeScreen(
                         state = uiState,
                         alarmArmed = uiState.isMonitoring,
                         onManageContacts = onSmartSafetyClick,
-                        onNightGuardianClick = onNightGuardianClick
+                        onNightGuardianClick = onNightGuardianClick,
+                        onJourneyClick = onJourneyClick
                     )
                 }
 

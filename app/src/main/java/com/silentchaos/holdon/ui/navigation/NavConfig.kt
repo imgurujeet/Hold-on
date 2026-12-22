@@ -19,6 +19,7 @@ val navConfig = SavedStateConfiguration {
             subclass(SmartSafety::class,SmartSafety.serializer())
             subclass(TrustedContacts::class,TrustedContacts.serializer())
             subclass(NightGuardian::class, NightGuardian.serializer())
+            subclass(Journey::class, Journey.serializer())
 
         }
     }

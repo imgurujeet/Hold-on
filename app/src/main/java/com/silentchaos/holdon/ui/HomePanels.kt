@@ -148,7 +148,8 @@ fun SafetyPanel(
     state: HomeUiState,
     alarmArmed: Boolean,
     onManageContacts: () -> Unit,
-    onNightGuardianClick: () -> Unit
+    onNightGuardianClick: () -> Unit,
+    onJourneyClick: () -> Unit
 ) {
     val status = GuardCopy.describeSafety(
         enabled = state.safetyOn,
@@ -192,6 +193,14 @@ fun SafetyPanel(
         BetaNote("Test it before you rely on it.")
 
         Spacer(Modifier.height(6.dp))
+
+        PanelRow(
+            label = "Walk with me",
+            value = if (state.journeyLabel.isNotBlank()) {
+                "${state.journeyMinutesLeft} min left"
+            } else "Off",
+            onClick = onJourneyClick
+        )
 
         AutoArmShortcuts(
             title = "Check on me without asking",

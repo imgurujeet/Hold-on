@@ -27,3 +27,6 @@ data object TrustedContacts : NavKey
 
 @Serializable
 data object NightGuardian : NavKey
+
+@Serializable
+data object Journey : NavKey

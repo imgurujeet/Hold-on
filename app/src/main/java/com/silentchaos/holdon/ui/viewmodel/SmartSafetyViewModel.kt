@@ -10,6 +10,7 @@ import com.silentchaos.holdon.safety.HealthReport
 import com.silentchaos.holdon.safety.HealthStatus
 import com.silentchaos.holdon.safety.ProtectionHealth
 import com.silentchaos.holdon.safety.ProtectionHealthManager
+import com.silentchaos.holdon.safety.Journey
 import com.silentchaos.holdon.safety.SafePlace
 import com.silentchaos.holdon.safety.SafetyEvent
 import com.silentchaos.holdon.safety.SafetyMonitorService
@@ -32,6 +33,7 @@ data class SmartSafetyUiState(
     val health: HealthReport = HealthReport(HealthStatus.NOT_CONFIGURED, emptyList()),
     val contacts: List<TrustedContact> = emptyList(),
     val safePlaces: List<SafePlace> = emptyList(),
+    val journey: Journey? = null,
     val session: CheckInSession? = null,
     val events: List<SafetyEvent> = emptyList(),
     val monitoring: Boolean = false,
@@ -63,7 +65,9 @@ class SmartSafetyViewModel(application: Application) : AndroidViewModel(applicat
         repository.settings, repository.contacts, repository.session
     ) { settings, contacts, session -> Triple(settings, contacts, session) }
 
-    private val places = repository.safePlaces
+    private val places = combine(
+        repository.safePlaces, repository.journey
+    ) { places, journey -> places to journey }
 
     private val history = combine(
         repository.events, repository.lastActivityAt, SafetyMonitorService.isRunning
@@ -71,7 +75,7 @@ class SmartSafetyViewModel(application: Application) : AndroidViewModel(applicat
 
     val uiState: StateFlow<SmartSafetyUiState> = combine(
         config, history, lastActivation, ticker, places
-    ) { (settings, contacts, session), (events, lastActivity, monitoring), activation, now, safePlaces ->
+    ) { (settings, contacts, session), (events, lastActivity, monitoring), activation, now, (safePlaces, journey) ->
         val input = ProtectionHealthManager.input(
             context = app,
             settings = settings,
@@ -85,6 +89,7 @@ class SmartSafetyViewModel(application: Application) : AndroidViewModel(applicat
             health = ProtectionHealth.evaluate(input),
             contacts = contacts,
             safePlaces = safePlaces,
+            journey = journey,
             session = session,
             events = events,
             monitoring = monitoring,

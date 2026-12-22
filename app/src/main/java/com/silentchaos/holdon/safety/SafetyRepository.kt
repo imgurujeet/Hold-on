@@ -52,6 +52,9 @@ class SafetyRepository(context: Context) {
         private val SESSION = stringPreferencesKey("check_in_session")
         private val SAFE_PLACES = stringPreferencesKey("safe_places")
 
+        /** The one journey being watched, if any. */
+        private val JOURNEY = stringPreferencesKey("journey")
+
         private val GUARDIAN = booleanPreferencesKey("guardian_enabled")
         private val GUARDIAN_START = intPreferencesKey("guardian_start_minutes")
         private val GUARDIAN_END = intPreferencesKey("guardian_end_minutes")
@@ -134,6 +137,28 @@ class SafetyRepository(context: Context) {
 
     suspend fun markGuardianAsked(at: Long = System.currentTimeMillis()) {
         store.edit { it[GUARDIAN_LAST_ASK] = at }
+    }
+
+    private fun Preferences.readJourney(): Journey? =
+        this[JOURNEY]?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { json.decodeFromString<Journey>(raw) }.getOrNull()
+        }
+
+    val journey: Flow<Journey?> = store.data.map { it.readJourney() }
+
+    suspend fun currentJourney(): Journey? = journey.first()
+
+    /**
+     * Reads the journey, applies [transform] and writes it back in one edit, so
+     * an arrival and a due alarm can't both decide its fate.
+     */
+    suspend fun updateJourney(transform: (Journey?) -> Journey?): Journey? {
+        var result: Journey? = null
+        store.edit { p ->
+            result = transform(p.readJourney())
+            p[JOURNEY] = result?.let { json.encodeToString(it) } ?: ""
+        }
+        return result
     }
 
     val guardianStreak: Flow<Int> = store.data.map { it[GUARDIAN_STREAK] ?: 0 }

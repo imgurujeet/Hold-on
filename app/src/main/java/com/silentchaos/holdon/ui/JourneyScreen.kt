@@ -1,0 +1,275 @@
+package com.silentchaos.holdon.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.silentchaos.holdon.safety.RouteGuardian
+import com.silentchaos.holdon.safety.SafePlace
+import com.silentchaos.holdon.ui.Components.BetaNote
+import com.silentchaos.holdon.ui.Components.ChoiceChips
+import com.silentchaos.holdon.ui.Components.SectionTitle
+import com.silentchaos.holdon.ui.Components.SettingsCard
+import com.silentchaos.holdon.ui.Components.SwitchRow
+import com.silentchaos.holdon.ui.Components.WarningCard
+import com.silentchaos.holdon.ui.viewmodel.JourneyViewModel
+
+/**
+ * Walk with me: the watched journey.
+ *
+ * Two screens in one. Before you set off it asks three questions — where to,
+ * how long, and whether to watch for long stops. While you are walking it
+ * shows the time left and one large way out, because the easiest thing to do
+ * should always be the thing that means "I'm fine".
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun JourneyScreen(
+    onBackClick: () -> Unit,
+    onContactsClick: () -> Unit
+) {
+    val viewModel: JourneyViewModel = viewModel()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Walk with me") },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (state.walking) {
+                WalkingNow(
+                    label = state.journey?.label.orEmpty(),
+                    minutesLeft = state.minutesLeft,
+                    onArrived = viewModel::arrived,
+                    onAddTime = { viewModel.addMinutes(10) },
+                    onCancel = viewModel::cancel
+                )
+            } else {
+                StartAJourney(
+                    enabled = state.settings.masterEnabled,
+                    places = state.places,
+                    timeoutMinutes = state.settings.checkInTimeoutMinutes,
+                    onStart = viewModel::start,
+                    onBackClick = onBackClick,
+                    onContactsClick = onContactsClick
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun WalkingNow(
+    label: String,
+    minutesLeft: Int,
+    onArrived: () -> Unit,
+    onAddTime: () -> Unit,
+    onCancel: () -> Unit
+) {
+    SettingsCard {
+        Text(
+            text = if (minutesLeft > 0) "$minutesLeft min left" else "Past your time",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = if (minutesLeft > 0) {
+                "Walking to $label. Arrive and this ends itself — nobody is told about a " +
+                        "journey that went fine."
+            } else {
+                "You're past the time you set, so HoldOn has asked whether you're all right."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    Button(
+        onClick = onArrived,
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("I'm here") }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedButton(onClick = onAddTime, modifier = Modifier.weight(1f)) {
+            Text("+10 min")
+        }
+        OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
+            Text("Stop watching")
+        }
+    }
+}
+
+@Composable
+private fun StartAJourney(
+    enabled: Boolean,
+    places: List<SafePlace>,
+    timeoutMinutes: Int,
+    onStart: (String, Int, String, Boolean) -> Unit,
+    onBackClick: () -> Unit,
+    onContactsClick: () -> Unit
+) {
+    var destinationId by remember(places) { mutableStateOf(places.firstOrNull()?.id.orEmpty()) }
+    var freeLabel by remember { mutableStateOf("") }
+    var minutes by remember { mutableIntStateOf(RouteGuardian.DEFAULT_DURATION) }
+    var watchForStops by remember { mutableStateOf(false) }
+
+    val destination = places.firstOrNull { it.id == destinationId }
+    val label = destination?.label ?: freeLabel.ifBlank { "your journey" }
+
+    SettingsCard {
+        Text(
+            "Tell HoldOn where you're going and how long it should take. Arrive and it ends " +
+                    "itself. Run out of time and it asks whether you're all right — and if " +
+                    "you don't answer within $timeoutMinutes minutes, your trusted contacts " +
+                    "are told where you are.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    if (!enabled) {
+        WarningCard(
+            text = "Smart Safety is off, so nothing here can run.",
+            action = "Go back and turn it on",
+            onAction = onBackClick
+        )
+    }
+
+    BetaNote("Test it on a short walk before you rely on it.")
+
+    SectionTitle("Where to")
+
+    SettingsCard {
+        if (places.isEmpty()) {
+            Text(
+                "No safe places saved yet. You can still set off — the clock will watch you — " +
+                        "but saving where you're heading lets the journey end by itself when " +
+                        "you arrive.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = freeLabel,
+                onValueChange = { freeLabel = it.take(24) },
+                label = { Text("Where are you going?") },
+                placeholder = { Text("A friend's place") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            ChoiceChips(
+                options = places.map { it.id } + "",
+                selected = destinationId,
+                label = { id -> places.firstOrNull { it.id == id }?.label ?: "Somewhere else" },
+                onSelect = { destinationId = it },
+                hint = if (destination == null) {
+                    "Without a saved destination only the clock can end the journey, so " +
+                            "remember to tap \"I'm here\"."
+                } else {
+                    "Arriving at ${destination.label} ends the journey by itself."
+                }
+            )
+            if (destination == null) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = freeLabel,
+                    onValueChange = { freeLabel = it.take(24) },
+                    label = { Text("Where are you going?") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+
+    SectionTitle("How long it should take")
+
+    SettingsCard {
+        ChoiceChips(
+            options = RouteGuardian.DURATION_CHOICES,
+            selected = minutes,
+            label = { "$it min" },
+            onSelect = { minutes = it },
+            hint = "Give yourself more than you need. You can add ten minutes at any point " +
+                    "while you're walking."
+        )
+    }
+
+    SettingsCard {
+        SwitchRow(
+            title = "Tell me if I stop for a long time",
+            subtitle = "Asks if the phone hasn't moved for ${RouteGuardian.STOP_MINUTES} " +
+                    "minutes. Off by default — waiting for a bus or sitting in traffic looks " +
+                    "exactly the same.",
+            checked = watchForStops,
+            onCheckedChange = { watchForStops = it }
+        )
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            "Who gets told if you don't answer",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedButton(onClick = onContactsClick) { Text("Contacts") }
+    }
+
+    Button(
+        onClick = { onStart(label, minutes, destinationId, watchForStops) },
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Start watching") }
+}
