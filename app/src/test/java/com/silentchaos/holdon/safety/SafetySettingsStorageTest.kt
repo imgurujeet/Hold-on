@@ -29,7 +29,7 @@ class SafetySettingsStorageTest {
                     "each one by hand: add it there and in read() before changing this " +
                     "number. A field that is never written looks exactly like a setting " +
                     "that won't stay on.",
-            11,
+            12,
             fields
         )
     }

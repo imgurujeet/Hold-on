@@ -130,6 +130,37 @@
             android:name=".safety.RouteGuardianReceiver"
             android:exported="false" />
 
+        <!-- Quick Settings tiles: one swipe away with the phone locked, which
+             is the moment this app is for. Neither can raise an alert by
+             itself; each one starts or stops a watch. -->
+        <service
+            android:name=".tiles.WalkWithMeTile"
+            android:exported="true"
+            android:icon="@drawable/ic_safety_walk"
+            android:label="Walk with me"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="false" />
+        </service>
+
+        <service
+            android:name=".tiles.NightGuardianTile"
+            android:exported="true"
+            android:icon="@drawable/ic_shield_night"
+            android:label="Night Guardian"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="false" />
+        </service>
+
         <receiver
             android:name=".schedule.ScheduleReceiver"
             android:exported="false">

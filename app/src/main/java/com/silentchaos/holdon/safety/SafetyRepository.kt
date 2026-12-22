@@ -59,6 +59,7 @@ class SafetyRepository(context: Context) {
         private val GUARDIAN_START = intPreferencesKey("guardian_start_minutes")
         private val GUARDIAN_END = intPreferencesKey("guardian_end_minutes")
         private val GUARDIAN_INTERVAL = intPreferencesKey("guardian_interval_minutes")
+        private val JOURNEY_MINUTES = intPreferencesKey("journey_default_minutes")
 
         /** When Night Guardian last raised a check-in, so it can space them out. */
         private val GUARDIAN_LAST_ASK = longPreferencesKey("guardian_last_ask_at")
@@ -84,6 +85,7 @@ class SafetyRepository(context: Context) {
             guardianStartMinutes = this[GUARDIAN_START] ?: d.guardianStartMinutes,
             guardianEndMinutes = this[GUARDIAN_END] ?: d.guardianEndMinutes,
             guardianIntervalMinutes = this[GUARDIAN_INTERVAL] ?: d.guardianIntervalMinutes,
+            journeyDefaultMinutes = this[JOURNEY_MINUTES] ?: d.journeyDefaultMinutes,
             escalationEnabled = this[ESCALATION] ?: d.escalationEnabled,
             shareLocationInAlerts = this[SHARE_LOCATION] ?: d.shareLocationInAlerts
         )
@@ -203,6 +205,7 @@ class SafetyRepository(context: Context) {
             p[GUARDIAN_START] = n.guardianStartMinutes
             p[GUARDIAN_END] = n.guardianEndMinutes
             p[GUARDIAN_INTERVAL] = n.guardianIntervalMinutes
+            p[JOURNEY_MINUTES] = n.journeyDefaultMinutes
         }
     }
 

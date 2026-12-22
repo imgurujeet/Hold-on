@@ -48,6 +48,14 @@ data class SafetySettings(
     val guardianIntervalMinutes: Int = NightGuardian.DEFAULT_INTERVAL,
 
     /**
+     * How long the last watched journey was given.
+     *
+     * Kept so the Quick Settings tile can start one in a single tap, using the
+     * length you actually use rather than a number we picked.
+     */
+    val journeyDefaultMinutes: Int = RouteGuardian.DEFAULT_DURATION,
+
+    /**
      * Whether level 3 may happen at all. Off means check-ins still appear and
      * are logged, but nobody is ever contacted automatically — some people want
      * the nudge without the escalation.

@@ -65,6 +65,8 @@ object RouteGuardianManager {
             return started
         }
 
+        // So the Quick Settings tile can offer the length you actually use.
+        repository.update { it.copy(journeyDefaultMinutes = minutes) }
         JourneyNotifier.showJourney(app, started)
         scheduleNext(app, RouteGuardian.nextTickAt(now, started.dueAt))
         repository.markActivity(now)
