@@ -8,6 +8,7 @@ import com.silentchaos.holdon.safety.JourneyOutcome
 import com.silentchaos.holdon.safety.RouteGuardian
 import com.silentchaos.holdon.safety.RouteGuardianManager
 import com.silentchaos.holdon.safety.SafePlace
+import com.silentchaos.holdon.safety.SavedRoute
 import com.silentchaos.holdon.safety.SafetyRepository
 import com.silentchaos.holdon.safety.SafetySettings
 import kotlinx.coroutines.delay
@@ -22,8 +23,13 @@ data class JourneyUiState(
     val settings: SafetySettings = SafetySettings(),
     val places: List<SafePlace> = emptyList(),
     val journey: Journey? = null,
+    val routes: List<SavedRoute> = emptyList(),
     val now: Long = System.currentTimeMillis()
 ) {
+    /** The learned way to a place, if one has been walked enough to be usable. */
+    fun routeTo(placeId: String): SavedRoute? =
+        routes.firstOrNull { it.destinationPlaceId == placeId && it.isUsable }
+
     val walking: Boolean get() = journey?.isOpen == true
 
     val minutesLeft: Int
@@ -44,21 +50,39 @@ class JourneyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     val uiState: StateFlow<JourneyUiState> = combine(
-        repository.settings, repository.safePlaces, repository.journey, ticker
-    ) { settings, places, journey, now ->
-        JourneyUiState(settings = settings, places = places, journey = journey, now = now)
+        repository.settings, repository.safePlaces, repository.journey,
+        repository.savedRoutes, ticker
+    ) { settings, places, journey, routes, now ->
+        JourneyUiState(
+            settings = settings,
+            places = places,
+            journey = journey,
+            routes = routes,
+            now = now
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), JourneyUiState())
 
-    fun start(label: String, minutes: Int, destinationPlaceId: String, watchForStops: Boolean) {
+    fun start(
+        label: String,
+        minutes: Int,
+        destinationPlaceId: String,
+        watchForStops: Boolean,
+        watchRoute: Boolean
+    ) {
         viewModelScope.launch {
             RouteGuardianManager.start(
                 context = app,
                 label = label,
                 minutes = minutes,
                 destinationPlaceId = destinationPlaceId,
-                watchForStops = watchForStops
+                watchForStops = watchForStops,
+                watchRoute = watchRoute
             )
         }
+    }
+
+    fun forgetRoute(destinationPlaceId: String) {
+        viewModelScope.launch { repository.forgetRoute(destinationPlaceId) }
     }
 
     fun arrived() {

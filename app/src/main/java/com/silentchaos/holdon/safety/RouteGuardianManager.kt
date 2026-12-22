@@ -30,7 +30,8 @@ object RouteGuardianManager {
         label: String,
         minutes: Int,
         destinationPlaceId: String = "",
-        watchForStops: Boolean = false
+        watchForStops: Boolean = false,
+        watchRoute: Boolean = false
     ): Journey? {
         val app = context.applicationContext
         val repository = SafetyRepository(app)
@@ -56,7 +57,9 @@ object RouteGuardianManager {
                 watchForStops = watchForStops,
                 lastMovedAt = now,
                 lastLatitude = fix?.latitude ?: 0.0,
-                lastLongitude = fix?.longitude ?: 0.0
+                lastLongitude = fix?.longitude ?: 0.0,
+                watchRoute = watchRoute,
+                trail = fix?.let { listOf(RoutePoint(it.latitude, it.longitude, 0)) }.orEmpty()
             )
         } ?: return null
 
@@ -97,6 +100,7 @@ object RouteGuardianManager {
         JourneyNotifier.cancelJourney(app)
 
         if (closed?.endedAt == now) {
+            learnFrom(repository, closed, outcome)
             repository.addEvent(
                 SafetyEvent(
                     id = UUID.randomUUID().toString(),
@@ -113,6 +117,36 @@ object RouteGuardianManager {
                 )
             )
         }
+    }
+
+    /**
+     * Keeps the way you walked, if the walk went well.
+     *
+     * Only from journeys that ended in arriving, and only when there are
+     * enough points to be a path rather than a line between two places. A
+     * second walk to the same place replaces the first and counts up, so the
+     * screen can say how many walks are behind it: one stroll is a guess, not
+     * a habit, and the UI should not pretend otherwise.
+     */
+    private suspend fun learnFrom(
+        repository: SafetyRepository,
+        journey: Journey,
+        outcome: JourneyOutcome
+    ) {
+        if (journey.destinationPlaceId.isBlank()) return
+        if (!RouteMemory.worthLearning(outcome, journey.trail)) return
+
+        val existing = repository.routeFor(journey.destinationPlaceId)
+        repository.saveRoute(
+            SavedRoute(
+                id = existing?.id ?: UUID.randomUUID().toString(),
+                destinationPlaceId = journey.destinationPlaceId,
+                label = journey.label,
+                points = RouteMemory.thin(journey.trail),
+                recordedAt = System.currentTimeMillis(),
+                walks = (existing?.walks ?: 0) + 1
+            )
+        )
     }
 
     /** One look, then book the next one. */
@@ -137,6 +171,19 @@ object RouteGuardianManager {
             journey.lastLatitude, journey.lastLongitude, fix.latitude, fix.longitude
         )
 
+        // Off the usual way? Only answerable with a fix and a route to compare
+        // against; without either, the count stays where it is rather than
+        // drifting towards a question nobody could answer.
+        val usualWay = if (journey.watchRoute && journey.destinationPlaceId.isNotBlank()) {
+            repository.routeFor(journey.destinationPlaceId)
+        } else null
+
+        val offRouteChecks = when {
+            usualWay == null || fix == null -> journey.offRouteChecks
+            RouteMemory.isOnRoute(usualWay.points, fix.latitude, fix.longitude) -> 0
+            else -> journey.offRouteChecks + 1
+        }
+
         val input = RouteGuardian.Input(
             open = true,
             dueAt = journey.dueAt,
@@ -145,16 +192,21 @@ object RouteGuardianManager {
             checkInOpen = repository.currentSession()?.isOpen == true,
             alreadyAsked = journey.askedAt > 0L,
             watchForStops = journey.watchForStops,
-            lastMovedAt = if (moved) now else journey.lastMovedAt
+            lastMovedAt = if (moved) now else journey.lastMovedAt,
+            offRouteChecks = offRouteChecks
         )
 
-        // Remember where we were, so the next look can tell movement from a stop.
+        // Remember where we were: the next look needs it to tell movement from
+        // a stop, and a walk that ends well becomes the route itself.
         if (fix != null) {
+            val minute = ((now - journey.startedAt) / 60_000L).toInt()
             repository.updateJourney { existing ->
                 existing?.copy(
                     lastLatitude = fix.latitude,
                     lastLongitude = fix.longitude,
-                    lastMovedAt = if (moved) now else existing.lastMovedAt
+                    lastMovedAt = if (moved) now else existing.lastMovedAt,
+                    offRouteChecks = offRouteChecks,
+                    trail = existing.trail + RoutePoint(fix.latitude, fix.longitude, minute)
                 )
             }
         }

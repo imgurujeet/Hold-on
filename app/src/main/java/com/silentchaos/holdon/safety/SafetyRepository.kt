@@ -55,6 +55,9 @@ class SafetyRepository(context: Context) {
         /** The one journey being watched, if any. */
         private val JOURNEY = stringPreferencesKey("journey")
 
+        /** Ways you usually walk, learned from walks that ended in arriving. */
+        private val SAVED_ROUTES = stringPreferencesKey("saved_routes")
+
         private val GUARDIAN = booleanPreferencesKey("guardian_enabled")
         private val GUARDIAN_START = intPreferencesKey("guardian_start_minutes")
         private val GUARDIAN_END = intPreferencesKey("guardian_end_minutes")
@@ -187,6 +190,37 @@ class SafetyRepository(context: Context) {
         store.edit { p ->
             val existing = p.readPendingAlert() ?: return@edit
             p[PENDING_ALERT] = json.encodeToString(existing.copy(handedOffAt = at))
+        }
+    }
+
+    private fun Preferences.readRoutes(): List<SavedRoute> =
+        this[SAVED_ROUTES]?.let { raw ->
+            runCatching { json.decodeFromString<List<SavedRoute>>(raw) }.getOrNull()
+        } ?: emptyList()
+
+    val savedRoutes: Flow<List<SavedRoute>> = store.data.map { it.readRoutes() }
+
+    suspend fun currentSavedRoutes(): List<SavedRoute> = savedRoutes.first()
+
+    suspend fun routeFor(destinationPlaceId: String): SavedRoute? =
+        currentSavedRoutes().firstOrNull {
+            it.destinationPlaceId == destinationPlaceId && it.isUsable
+        }
+
+    suspend fun saveRoute(route: SavedRoute) {
+        store.edit { prefs ->
+            val others = prefs.readRoutes()
+                .filterNot { it.destinationPlaceId == route.destinationPlaceId }
+                .takeLast(RouteMemory.MAX_ROUTES - 1)
+            prefs[SAVED_ROUTES] = json.encodeToString(others + route)
+        }
+    }
+
+    suspend fun forgetRoute(destinationPlaceId: String) {
+        store.edit { prefs ->
+            prefs[SAVED_ROUTES] = json.encodeToString(
+                prefs.readRoutes().filterNot { it.destinationPlaceId == destinationPlaceId }
+            )
         }
     }
 

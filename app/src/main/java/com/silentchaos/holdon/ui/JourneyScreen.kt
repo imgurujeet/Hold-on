@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.silentchaos.holdon.safety.RouteGuardian
 import com.silentchaos.holdon.safety.SafePlace
+import com.silentchaos.holdon.safety.SavedRoute
 import com.silentchaos.holdon.ui.Components.BetaNote
 import com.silentchaos.holdon.ui.Components.ChoiceChips
 import com.silentchaos.holdon.ui.Components.SectionTitle
@@ -94,7 +95,9 @@ fun JourneyScreen(
                     enabled = state.settings.masterEnabled,
                     places = state.places,
                     timeoutMinutes = state.settings.checkInTimeoutMinutes,
+                    routeFor = state::routeTo,
                     onStart = viewModel::start,
+                    onForgetRoute = viewModel::forgetRoute,
                     onBackClick = onBackClick,
                     onContactsClick = onContactsClick
                 )
@@ -151,7 +154,9 @@ private fun StartAJourney(
     enabled: Boolean,
     places: List<SafePlace>,
     timeoutMinutes: Int,
-    onStart: (String, Int, String, Boolean) -> Unit,
+    routeFor: (String) -> SavedRoute?,
+    onStart: (String, Int, String, Boolean, Boolean) -> Unit,
+    onForgetRoute: (String) -> Unit,
     onBackClick: () -> Unit,
     onContactsClick: () -> Unit
 ) {
@@ -159,6 +164,7 @@ private fun StartAJourney(
     var freeLabel by remember { mutableStateOf("") }
     var minutes by remember { mutableIntStateOf(RouteGuardian.DEFAULT_DURATION) }
     var watchForStops by remember { mutableStateOf(false) }
+    var watchRoute by remember { mutableStateOf(true) }
 
     val destination = places.firstOrNull { it.id == destinationId }
     val label = destination?.label ?: freeLabel.ifBlank { "your journey" }
@@ -243,6 +249,42 @@ private fun StartAJourney(
         )
     }
 
+    val usualWay = destination?.let { routeFor(it.id) }
+
+    SectionTitle("Your usual way")
+
+    SettingsCard {
+        if (destination == null) {
+            Text(
+                "Pick a saved destination and HoldOn can learn the way you walk there.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else if (usualWay == null) {
+            Text(
+                "Nothing learned yet. Walk there once with this on and arrive, and HoldOn " +
+                        "keeps the way you went — no map, no download, nothing leaves the " +
+                        "phone. Next time it can tell you if you've gone a different way.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            SwitchRow(
+                title = "Tell me if I leave my usual way",
+                subtitle = "Learned from ${usualWay.walks} " +
+                        (if (usualWay.walks == 1) "walk" else "walks") +
+                        " to ${usualWay.label}. It only notices a different street, not " +
+                        "crossing the road — and one walk is a guess, not a habit.",
+                checked = watchRoute,
+                onCheckedChange = { watchRoute = it }
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = { onForgetRoute(destination.id) }) {
+                Text("Forget this route")
+            }
+        }
+    }
+
     SettingsCard {
         SwitchRow(
             title = "Tell me if I stop for a long time",
@@ -268,7 +310,9 @@ private fun StartAJourney(
     }
 
     Button(
-        onClick = { onStart(label, minutes, destinationId, watchForStops) },
+        onClick = {
+            onStart(label, minutes, destinationId, watchForStops, watchRoute)
+        },
         enabled = enabled,
         modifier = Modifier.fillMaxWidth()
     ) { Text("Start watching") }

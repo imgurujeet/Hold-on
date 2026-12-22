@@ -30,7 +30,16 @@ data class Journey(
     val lastLatitude: Double = 0.0,
     val lastLongitude: Double = 0.0,
     /** Set once a question has been raised, so one journey can't ask twice over. */
-    val askedAt: Long = 0L
+    val askedAt: Long = 0L,
+
+    /** Where this walk has been, for learning the route and for comparing to it. */
+    val trail: List<RoutePoint> = emptyList(),
+
+    /** Compare against the saved route for this destination, if there is one. */
+    val watchRoute: Boolean = false,
+
+    /** Consecutive checks that found the phone off the usual way. */
+    val offRouteChecks: Int = 0
 ) {
     val isOpen: Boolean get() = endedAt == 0L
 
@@ -85,7 +94,9 @@ object RouteGuardian {
         val alreadyAsked: Boolean = false,
         val watchForStops: Boolean = false,
         val lastMovedAt: Long = 0L,
-        val stopAfterMinutes: Int = STOP_MINUTES
+        val stopAfterMinutes: Int = STOP_MINUTES,
+        /** How many checks in a row have found the phone off its usual way. */
+        val offRouteChecks: Int = 0
     )
 
     sealed interface Decision {
@@ -112,6 +123,11 @@ object RouteGuardian {
         input.alreadyAsked -> Decision.Wait("already asked about this journey")
 
         input.now >= input.dueAt -> Decision.RaiseCheckIn(CheckInReason.JOURNEY_OVERDUE)
+
+        // Off the usual way, twice running. Once is a bad fix; twice over ten
+        // minutes is a different street.
+        input.offRouteChecks >= RouteMemory.CHECKS_BEFORE_ASKING ->
+            Decision.RaiseCheckIn(CheckInReason.ROUTE_DEVIATION)
 
         input.watchForStops && input.lastMovedAt > 0L &&
                 input.now - input.lastMovedAt >= input.stopAfterMinutes * 60_000L ->

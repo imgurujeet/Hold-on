@@ -416,6 +416,36 @@ fun SmartSafetyScreen(
                 )
             }
 
+            // ---------- The phone's own emergency features ----------
+            SettingsCard(modifier = Modifier) {
+                Text("Your phone can do this too", style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Android has Emergency SOS and an emergency card of its own, and they " +
+                            "reach services HoldOn can't: emergency calls work on most " +
+                            "networks even with no SIM, and your medical details and " +
+                            "emergency contacts can show on the lock screen permanently. " +
+                            "Worth setting up alongside this.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                )
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = {
+                    // Not every phone has this screen, so a failure here is
+                    // normal rather than a bug: fall back to settings.
+                    val intent = android.content.Intent("android.settings.EMERGENCY_SETTINGS")
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }.onFailure {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_SETTINGS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
+                }) { Text("Open emergency settings") }
+            }
+
             // ---------- An alert that never got out ----------
             state.pendingAlert?.takeIf { it.isWaiting }?.let { pending ->
                 WarningCard(
