@@ -44,7 +44,17 @@ import org.maplibre.android.style.sources.GeoJsonSource
  * The map is never in the way of help: every helpline, every alert and the
  * whole journey watch work with this screen never opened.
  */
-private const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+/**
+ * Dark, to match the app.
+ *
+ * A bright map dropped into a dark screen at 11pm is not a style quibble: it
+ * is a face full of white light from the one app someone opened because they
+ * were uneasy walking home.
+ */
+private const val STYLE_URL = "https://tiles.openfreemap.org/styles/dark"
+
+/** Close enough to see your street, far enough to see where it goes. */
+private const val MAX_FIT_ZOOM = 15.5
 
 private const val ROUTE_SOURCE = "holdon-route"
 private const val ROUTE_LAYER = "holdon-route-line"
@@ -108,7 +118,7 @@ private fun drawRoute(style: Style, route: SavedRoute?) {
     style.addSource(GeoJsonSource(ROUTE_SOURCE, Feature.fromGeometry(line)))
     style.addLayer(
         LineLayer(ROUTE_LAYER, ROUTE_SOURCE).withProperties(
-            PropertyFactory.lineColor("#5B8DEF"),
+            PropertyFactory.lineColor("#8AB4F8"),
             PropertyFactory.lineWidth(5f),
             PropertyFactory.lineOpacity(0.9f)
         )
@@ -149,10 +159,17 @@ private fun frame(
     when {
         coords.size >= 2 -> runCatching {
             val bounds = LatLngBounds.Builder().includes(coords).build()
-            map.easeCamera(
-                org.maplibre.android.camera.CameraUpdateFactory
-                    .newLatLngBounds(bounds, 90)
-            )
+            val padding = intArrayOf(90, 90, 90, 90)
+            val fitted = map.getCameraForLatLngBounds(bounds, padding)
+
+            // Two safe places a street apart would otherwise fill the frame
+            // with one building and no context. A map you can't place
+            // yourself on is decoration.
+            val zoom = fitted?.zoom?.coerceAtMost(MAX_FIT_ZOOM) ?: MAX_FIT_ZOOM
+            map.cameraPosition = CameraPosition.Builder()
+                .target(fitted?.target ?: coords.first())
+                .zoom(zoom)
+                .build()
         }
 
         coords.size == 1 -> map.cameraPosition = CameraPosition.Builder()
