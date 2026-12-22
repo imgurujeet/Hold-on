@@ -283,9 +283,7 @@ fun HelplineScreen(onBackClick: () -> Unit) {
                     )
                     Text(
                         text = "HoldOn doesn't carry ${countryLabel(chosenIso)}'s own " +
-                                "numbers. 112 is part of the GSM standard, so phones dial " +
-                                "it even when locked and most networks pass it to local " +
-                                "emergency services — but it isn't guaranteed everywhere.",
+                                "numbers, and 112 isn't guaranteed on every network.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -347,7 +345,13 @@ fun HelplineScreen(onBackClick: () -> Unit) {
                 }
             }
 
-            if (country.others.isNotEmpty()) {
+            // The fallback's generic 911 is a last resort for a country we know
+            // nothing about. Once a lookup has produced that country's actual
+            // numbers, leaving it on screen under them reads as though 911
+            // were one of them.
+            val showGenericOthers = country.others.isNotEmpty() &&
+                    (country.verified || lookup == null)
+            if (showGenericOthers) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -367,7 +371,7 @@ fun HelplineScreen(onBackClick: () -> Unit) {
                 }
             }
 
-            if (lines.any { !it.sameEverywhere }) {
+            if (showGenericOthers && lines.any { !it.sameEverywhere }) {
                 Text(
                     text = "A dot means that number isn't the same everywhere in the country.",
                     style = MaterialTheme.typography.bodySmall,
@@ -626,9 +630,10 @@ private fun LookedUpNumbers(
                             icon = iconForService(line.services),
                             label = line.label,
                             number = line.number,
-                            // Looked up, so flagged: it is not a number we
-                            // checked against a government source.
-                            caution = true,
+                            // No dot here. The whole section is captioned as
+                            // looked-up, and a dot that means "varies by
+                            // region" in one place and "community-sourced" in
+                            // another means nothing in either.
                             modifier = Modifier.weight(1f),
                             onClick = { onDial(line.number) }
                         )
