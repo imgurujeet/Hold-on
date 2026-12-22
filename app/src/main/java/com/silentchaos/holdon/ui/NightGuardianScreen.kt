@@ -93,22 +93,29 @@ fun NightGuardianScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
 
-            SettingsCard {
-                SwitchRow(
-                    title = "Check on me at night",
-                    subtitle = "After the hours below, when you're away from every safe place, " +
-                            "HoldOn asks if you're all right.",
-                    checked = settings.guardianEnabled,
-                    onCheckedChange = { viewModel.setEnabled(it) },
-                    enabled = settings.masterEnabled
+            // Above the switch, not below it: a greyed-out toggle with the
+            // reason underneath reads as a broken switch, and that is exactly
+            // how it was reported.
+            if (!settings.masterEnabled) {
+                WarningCard(
+                    text = "Smart Safety is off, so this can't be turned on yet.",
+                    action = "Go back and turn it on",
+                    onAction = onBackClick
                 )
             }
 
-            if (!settings.masterEnabled) {
-                WarningCard(
-                    text = "Smart Safety is off, so nothing here can run.",
-                    action = "Go back and turn it on",
-                    onAction = onBackClick
+            SettingsCard {
+                SwitchRow(
+                    title = "Check on me at night",
+                    subtitle = if (settings.masterEnabled) {
+                        "After the hours below, when you're away from every safe place, " +
+                                "HoldOn asks if you're all right."
+                    } else {
+                        "Turn Smart Safety on first — this runs on top of it."
+                    },
+                    checked = settings.guardianEnabled,
+                    onCheckedChange = { viewModel.setEnabled(it) },
+                    enabled = settings.masterEnabled
                 )
             }
 

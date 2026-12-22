@@ -199,6 +199,10 @@ class SafetyRepository(context: Context) {
             p[TIMEOUT] = n.checkInTimeoutMinutes
             p[ESCALATION] = n.escalationEnabled
             p[SHARE_LOCATION] = n.shareLocationInAlerts
+            p[GUARDIAN] = n.guardianEnabled
+            p[GUARDIAN_START] = n.guardianStartMinutes
+            p[GUARDIAN_END] = n.guardianEndMinutes
+            p[GUARDIAN_INTERVAL] = n.guardianIntervalMinutes
         }
     }
 
